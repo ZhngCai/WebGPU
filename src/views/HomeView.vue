@@ -17,14 +17,14 @@ const { state, detail, start, updatePointer } = useGpuScene(surface, createParti
     <section class="hero">
       <div class="hero-grid shell">
         <div class="hero-copy">
-          <p class="eyebrow tag"><span></span> An interactive graphics laboratory</p>
+          <p class="eyebrow tag"><span></span> {{ $t('home.tagline') }}</p>
           <h1>EXPLORE<br />THE POWER<br /><em>OF GPU.</em></h1>
-          <p class="hero-intro">Real-time Graphics <span>/</span> GPU Computing <span>/</span><br /> Interactive Experiences</p>
+          <p class="hero-intro">Real-time Graphics <span>/</span> GPU Computing <span>/</span><br /> {{ $t('home.intro') }}</p>
           <div class="hero-actions">
             <RouterLink class="button button--solid launch" to="/experiments">
-              Enter the Lab <ArrowUpRight :size="17" />
+              {{ $t('home.enter') }} <ArrowUpRight :size="17" />
             </RouterLink>
-            <RouterLink class="text-link" to="/technology">Behind the graphics <ArrowRight :size="15" /></RouterLink>
+            <RouterLink class="text-link" to="/technology">{{ $t('home.behind') }} <ArrowRight :size="15" /></RouterLink>
           </div>
         </div>
 
@@ -36,32 +36,32 @@ const { state, detail, start, updatePointer } = useGpuScene(surface, createParti
           <div class="viewport-grid"></div>
           <canvas ref="surface" aria-hidden="true" :data-gpu-state="state"></canvas>
           <div class="view-header mono" aria-hidden="true">
-            <span class="view-index"><Crosshair :size="13" /> FIELD STUDY / 00</span>
-            <span v-if="state === 'ready'" class="live"><i></i> LIVE ON WEBGPU</span>
+            <span class="view-index"><Crosshair :size="13" /> {{ $t('home.fieldStudy') }}</span>
+            <span v-if="state === 'ready'" class="live"><i></i> {{ $t('home.live') }}</span>
           </div>
           <span class="axis axis--x"></span><span class="axis axis--y"></span>
           <div v-if="state !== 'ready'" class="hero-notice">
             <GpuNotice :state="state" :detail="detail" @retry="start" />
           </div>
           <div class="view-footer mono">
-            <span>FIG 00. <strong>ORBITAL FIELD</strong></span>
-            <span v-if="state === 'ready'" class="mouse-hint"><Mouse :size="13" /> MOVE TO INTERACT</span>
+            <span>{{ $t('home.fig') }}</span>
+            <span v-if="state === 'ready'" class="mouse-hint"><Mouse :size="13" /> {{ $t('home.move') }}</span>
           </div>
         </div>
       </div>
       <div class="hero-foot shell mono">
-        <span><span class="foot-index">00 /</span> THE LAB</span>
-        <RouterLink to="/experiments">{{ experimentRange }} EXPERIMENT INDEX <ArrowDown :size="14" /></RouterLink>
-        <span>REAL TIME <i></i> ON DEVICE</span>
+        <span><span class="foot-index">00 /</span> {{ $t('home.lab') }}</span>
+        <RouterLink to="/experiments">{{ experimentRange }} {{ $t('home.index') }} <ArrowDown :size="14" /></RouterLink>
+        <span>{{ $t('home.realtime') }} <i></i></span>
       </div>
     </section>
     <section class="shell advanced-studies" aria-labelledby="advanced-title">
       <header class="advanced-title">
         <div>
-          <p class="eyebrow">06–09 / Advanced studies</p>
-          <h2 id="advanced-title">From molecules to galaxies.</h2>
+          <p class="eyebrow">{{ $t('home.advancedEyebrow') }}</p>
+          <h2 id="advanced-title">{{ $t('home.advancedTitle') }}</h2>
         </div>
-        <RouterLink class="text-link" :to="{ name: 'experiments' }">View all studies <ArrowUpRight :size="16" /></RouterLink>
+        <RouterLink class="text-link" :to="{ name: 'experiments' }">{{ $t('home.viewAll') }} <ArrowUpRight :size="16" /></RouterLink>
       </header>
       <div class="advanced-grid">
         <ExperimentCard v-for="entry in advancedStudies" :key="entry.id" :entry="entry" />

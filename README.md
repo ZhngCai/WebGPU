@@ -72,6 +72,12 @@ python3 -m venv .venv-shenzhen
 
 如需重建数据文件，将对应的 `<CID>.sdf`、`<PDB ID>.pdb` 和结构所含残基的 `<残基代码>.cif` 放在同一目录，再运行 `node scripts/pack-molecules.mjs <数据目录>`。
 
+## 中英国际化
+
+页头提供 `EN / 中文` 切换，选择保存在 `localStorage`，并同步更新 `<html lang>`；首次访问按浏览器语言选择，英文环境保持原有英文界面。
+
+已本地化：导航、首页、实验索引与卡片、实验详情页、控制面板标签/提示/按钮、WebGPU 兼容提示、技术/关于页，以及深圳数字孪生的搜索、图层、分类、状态栏、信息面板和选中对象字段。实验内部的 GPU 技术读数（例如 `spp`、`bounces`、原始数据源说明）保留英文技术标识，便于与 WGSL/数据字段对应。
+
 ## 构建与验证
 
 ```sh
@@ -80,6 +86,6 @@ npm run preview
 npm test
 ```
 
-`npm test` 默认使用本机安装的 Chrome。当前 24 项测试覆盖十个实验的实际 WebGPU 画面、控件、响应式布局、深圳真实数据/坐标转换、搜索、兼容提示、设备丢失恢复，以及离开场景后的资源释放。要测试生产构建而非开发服务器，先执行 `npm run build`，再执行 `LAB_PREVIEW=1 npm test`。没有 Chrome 时可安装 Playwright 的 Chromium 并设置 `LAB_BROWSER=chromium`；GPU 测试要求浏览器确实能访问 WebGPU。
+`npm test` 默认使用本机安装的 Chrome。当前 26 项测试覆盖十个实验的实际 WebGPU 画面、控件、响应式布局、深圳真实数据/坐标转换、搜索、兼容提示、设备丢失恢复，以及离开场景后的资源释放。要测试生产构建而非开发服务器，先执行 `npm run build`，再执行 `LAB_PREVIEW=1 npm test`。没有 Chrome 时可安装 Playwright 的 Chromium 并设置 `LAB_BROWSER=chromium`；GPU 测试要求浏览器确实能访问 WebGPU。
 
 部署 `dist/` 时请使用 HTTPS，并让 `/experiments/...` 等前端路由回退到 `index.html`。

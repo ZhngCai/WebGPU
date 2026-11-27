@@ -1,9 +1,15 @@
 <script setup lang="ts">
 import { ArrowUpRight } from '@lucide/vue'
+import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import type { ExperimentEntry } from '../experiments/catalog'
 
-defineProps<{ entry: ExperimentEntry }>()
+const props = defineProps<{ entry: ExperimentEntry }>()
+const { t, te } = useI18n()
+const title = computed(() => te(`entries.${props.entry.id}.title`) ? t(`entries.${props.entry.id}.title`) : props.entry.title)
+const category = computed(() => te(`entries.${props.entry.id}.category`) ? t(`entries.${props.entry.id}.category`) : props.entry.category)
+const description = computed(() => te(`entries.${props.entry.id}.description`) ? t(`entries.${props.entry.id}.description`) : props.entry.description)
 </script>
 
 <template>
@@ -14,10 +20,10 @@ defineProps<{ entry: ExperimentEntry }>()
       <span class="figure-cross"></span>
     </div>
     <div class="card-body">
-      <div class="card-eyebrow eyebrow"><span class="category-dot"></span> {{ entry.category }}</div>
-      <h2>{{ entry.title }}</h2>
-      <p>{{ entry.description }}</p>
-      <span class="card-link">Open experiment <ArrowUpRight :size="17" /></span>
+      <div class="card-eyebrow eyebrow"><span class="category-dot"></span> {{ category }}</div>
+      <h2>{{ title }}</h2>
+      <p>{{ description }}</p>
+      <span class="card-link">{{ $t('common.openExperiment') }} <ArrowUpRight :size="17" /></span>
     </div>
   </RouterLink>
 </template>

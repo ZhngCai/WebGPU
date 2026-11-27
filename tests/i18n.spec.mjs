@@ -1,0 +1,30 @@
+import { expect, test } from '@playwright/test'
+
+test('switches between English and Chinese, persists the choice and localizes core UI', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByRole('link', { name: 'Experiments', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '中文' }).click()
+  await expect(page.getByRole('link', { name: '实验', exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: '首页', exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: '进入实验室' })).toBeVisible()
+  await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
+  await page.reload()
+  await expect(page.getByRole('link', { name: '实验', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'EN', exact: true }).click()
+  await expect(page.getByRole('link', { name: 'Experiments', exact: true })).toBeVisible()
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+})
+
+test('localizes experiment controls and the Shenzhen panel', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: '中文' }).click()
+  await page.goto('/experiments/particles')
+  await expect(page.getByRole('heading', { name: 'GPU 粒子宇宙' })).toBeVisible()
+  await expect(page.getByText('颜色主题', { exact: true })).toBeVisible()
+  await page.goto('/experiments/shenzhen')
+  await expect(page.getByText('深圳城市数字孪生', { exact: true })).toBeVisible()
+  await expect(page.getByText('行政区', { exact: true }).first()).toBeVisible()
+  await expect(page.getByText('地图图层', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'EN', exact: true }).click()
+  await expect(page.getByText('SHENZHEN DIGITAL TWIN', { exact: true })).toBeVisible()
+})

@@ -5,6 +5,7 @@ import {
 } from '@lucide/vue'
 import { onClickOutside, onKeyStroke, useFullscreen } from '@vueuse/core'
 import { computed, onBeforeUnmount, onMounted, reactive, shallowRef, useTemplateRef, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { RouterLink, useRouter } from 'vue-router'
 import GpuNotice from '../components/GpuNotice.vue'
 import { useGpuScene } from '../composables/useGpuScene'
@@ -21,6 +22,7 @@ import type {
 
 const props = defineProps<{ entry: ExperimentEntry }>()
 const router = useRouter()
+const { locale } = useI18n()
 const stage = useTemplateRef<HTMLElement>('stage')
 const surface = useTemplateRef<HTMLCanvasElement>('surface')
 const searchBox = useTemplateRef<HTMLElement>('searchBox')
@@ -57,17 +59,17 @@ const dataController = new AbortController()
 let searchController: AbortController | undefined
 let searchTimer = 0
 
-const layerToggles: { key: keyof ShenzhenSettings; label: string; note?: string }[] = [
-  { key: 'districts', label: 'District boundaries' },
-  { key: 'streets', label: 'Street boundaries', note: 'OSM admin_level 8 lines' },
-  { key: 'roads', label: 'Road network' },
-  { key: 'buildings', label: 'Buildings' },
-  { key: 'pois', label: 'Named POIs' },
-  { key: 'water', label: 'Water & coastline' },
-  { key: 'green', label: 'Parks & green space' },
-  { key: 'terrain', label: 'Terrain (DEM)' },
-  { key: 'labels', label: 'Map labels' },
-  { key: 'heat', label: 'POI density heat', note: 'city overview · aggregated counts, not footfall' },
+const layerToggles: { key: keyof ShenzhenSettings; i18n: string; note?: string }[] = [
+  { key: 'districts', i18n: 'districtBoundaries' },
+  { key: 'streets', i18n: 'streetBoundaries', note: 'streetNote' },
+  { key: 'roads', i18n: 'roads' },
+  { key: 'buildings', i18n: 'buildings' },
+  { key: 'pois', i18n: 'pois' },
+  { key: 'water', i18n: 'water' },
+  { key: 'green', i18n: 'green' },
+  { key: 'terrain', i18n: 'terrain' },
+  { key: 'labels', i18n: 'labels' },
+  { key: 'heat', i18n: 'heat', note: 'heatNote' },
 ]
 const categories = POI_CATEGORIES.map((category, bit) => ({ category, bit: 1 << bit, label: POI_CATEGORY_LABELS[category] }))
 
@@ -110,6 +112,30 @@ onKeyStroke('/', event => {
 })
 
 const activeDistrict = computed(() => selection.value?.kind === 'district' ? selection.value.title : '')
+const zhFieldLabels: Record<string, string> = {
+  'Administrative code': '行政区划代码', 'Area (OSM/DataV polygon)': '面积（OSM/DataV 多边形）',
+  'Mapped buildings': '已测绘建筑', 'Named POIs': '有名称 POI', 'Named road segments': '有名称道路段',
+  'Centre (WGS84)': '中心点（WGS84）', District: '行政区', 'Coordinates (WGS84)': '坐标（WGS84）',
+  Phone: '电话', 'Opening hours': '营业时间', 'Street address': '街道地址', 'Road class': '道路等级',
+  'Length of mapped segment': '已映射路段长度', 'Rendered height': '渲染高度', 'Minimum height': '最小高度',
+  'Footprint area': '建筑基底面积', 'Height source': '高度来源', 'Material source': '材质来源',
+  'Building name': '建筑名称', Tile: '瓦片', Type: '类型', 'Place class': '地点类别', Rank: '等级',
+}
+const zhValues: Record<string, string> = {
+  'Not provided by the vector-tile source': '矢量瓦片来源未提供',
+  'Not present in the vector-tile building schema': '矢量瓦片建筑 schema 未提供',
+  'Not inside a bundled district polygon': '不在内置行政区多边形内',
+}
+const zhKinds: Record<string, string> = { district: '行政区', building: '建筑', road: '道路', poi: 'POI', place: '地点', zone: '功能区' }
+const fieldLabel = (label: string) => locale.value === 'zh' ? (zhFieldLabels[label] ?? label) : label
+const fieldValue = (value: string) => locale.value === 'zh' ? (zhValues[value] ?? value) : value
+const selectionTitle = computed(() => {
+  if (!selection.value) return ''
+  if (locale.value !== 'zh') return selection.value.title
+  if (selection.value.kind === 'building') return 'OSM 建筑轮廓'
+  if (selection.value.kind === 'road' && selection.value.title === 'Unnamed OSM road') return '未命名 OSM 道路'
+  return selection.value.title
+})
 const formattedDate = computed(() => manifest.value ? new Date(manifest.value.generated).toLocaleDateString('en-CA') : '—')
 const runtime = computed(() => {
   const seconds = Math.floor(metrics.value?.time ?? 0)
@@ -314,7 +340,7 @@ function osmLink() {
     <header class="twin-toolbar">
       <RouterLink class="twin-brand" :to="{ name: 'experiments' }">
         <span class="brand-mark"><Building2 :size="17" /></span>
-        <span><strong>SHENZHEN DIGITAL TWIN</strong><small class="mono">OPEN GEODATA · WGS84 · STUDY 10</small></span>
+        <span><strong>{{ $t('shenzhen.brand') }}</strong><small class="mono">{{ $t('shenzhen.subtitle') }}</small></span>
       </RouterLink>
       <div ref="searchBox" class="twin-search" :class="{ open: searchOpen }">
         <Search :size="15" aria-hidden="true" />
@@ -322,18 +348,18 @@ function osmLink() {
           ref="searchInput"
           v-model="query"
           type="search"
-          placeholder="Search a real road, place or shop…"
-          aria-label="Search Shenzhen roads, places and shops"
+          :placeholder="$t('shenzhen.search')"
+          :aria-label="$t('shenzhen.searchAria')"
           autocomplete="off"
           @focus="openSearch"
           @keydown="onSearchKey"
         />
         <kbd class="mono">/</kbd>
         <div v-if="searchOpen" class="search-pop" role="listbox" aria-label="Search suggestions">
-          <p v-if="searchLoading" class="search-state"><Loader2 :size="14" class="spin" /> Loading the real-data search index…</p>
+          <p v-if="searchLoading" class="search-state"><Loader2 :size="14" class="spin" /> {{ $t('shenzhen.loadingIndex') }}</p>
           <p v-else-if="searchError" class="search-state error"><TriangleAlert :size="14" /> {{ searchError }}</p>
-          <p v-else-if="query && !results.length" class="search-state">No matching records in the bundled OSM/DataV index. Coverage may be incomplete.</p>
-          <p v-else-if="!query" class="search-state">Try “深圳市儿童医院”, “星巴克”, “华强北” or a road name.</p>
+          <p v-else-if="query && !results.length" class="search-state">{{ $t('shenzhen.noResults') }}</p>
+          <p v-else-if="!query" class="search-state">{{ $t('shenzhen.examples') }}</p>
           <button
             v-for="(result, i) in results"
             :key="`${result.type}-${result.name}-${result.x}-${result.z}`"
@@ -347,7 +373,7 @@ function osmLink() {
           >
             <span class="result-icon"><MapPin v-if="result.type === 'poi'" :size="13" /><Route v-else-if="result.type === 'road'" :size="13" /><MapIcon v-else :size="13" /></span>
             <span class="result-copy"><strong>{{ result.name }}</strong><small>{{ result.en || result.category }}<template v-if="result.district"> · {{ result.district }}</template></small></span>
-            <span class="result-type mono">{{ result.type }}</span>
+            <span class="result-type mono">{{ $t(`shenzhen.searchResultTypes.${result.type}`) }}</span>
           </button>
         </div>
       </div>
@@ -356,17 +382,17 @@ function osmLink() {
           <button type="button" :class="{ active: settings.mode3d === 0 }" @click="setMode('2D')">2D</button>
           <button type="button" :class="{ active: settings.mode3d === 1 }" @click="setMode('3D')">3D</button>
         </div>
-        <button type="button" class="icon-button" :aria-label="settings.night ? 'Switch to day' : 'Switch to night'" @click="toggleNight">
+        <button type="button" class="icon-button" :aria-label="settings.night ? $t('shenzhen.day') : $t('shenzhen.night')" @click="toggleNight">
           <Sun v-if="settings.night" :size="17" /><Moon v-else :size="17" />
         </button>
-        <button type="button" class="icon-button" :aria-label="paused ? 'Resume animation' : 'Pause animation'" @click="togglePause">
+        <button type="button" class="icon-button" :aria-label="paused ? $t('shenzhen.resume') : $t('shenzhen.pause')" @click="togglePause">
           <Play v-if="paused" :size="17" /><Pause v-else :size="17" />
         </button>
-        <button type="button" class="icon-button" aria-label="Zoom in" @click="zoomButton(.65)"><Plus :size="17" /></button>
-        <button type="button" class="icon-button" aria-label="Zoom out" @click="zoomButton(1.55)"><Minus :size="17" /></button>
-        <button type="button" class="icon-button" :disabled="!selection" aria-label="Focus selected object" @click="focusSelection"><LocateFixed :size="17" /></button>
-        <button type="button" class="icon-button" aria-label="Reset map view" @click="resetView"><RotateCcw :size="17" /></button>
-        <button type="button" class="icon-button" :aria-label="isFullscreen || immersive ? 'Exit fullscreen' : 'Enter fullscreen'" @click="toggleFullscreen">
+        <button type="button" class="icon-button" :aria-label="$t('shenzhen.zoomIn')" @click="zoomButton(.65)"><Plus :size="17" /></button>
+        <button type="button" class="icon-button" :aria-label="$t('shenzhen.zoomOut')" @click="zoomButton(1.55)"><Minus :size="17" /></button>
+        <button type="button" class="icon-button" :disabled="!selection" :aria-label="$t('shenzhen.focusSelected')" @click="focusSelection"><LocateFixed :size="17" /></button>
+        <button type="button" class="icon-button" :aria-label="$t('shenzhen.reset')" @click="resetView"><RotateCcw :size="17" /></button>
+        <button type="button" class="icon-button" :aria-label="isFullscreen || immersive ? $t('shenzhen.exitFullscreen') : $t('shenzhen.fullscreen')" @click="toggleFullscreen">
           <Minimize v-if="isFullscreen || immersive" :size="17" /><Maximize v-else :size="17" />
         </button>
       </div>
@@ -375,8 +401,8 @@ function osmLink() {
     <div class="twin-body">
       <aside class="twin-panel layers-panel" :class="{ open: mobilePanel === 'layers' }">
         <div class="panel-heading">
-          <div><p class="eyebrow">Administrative areas</p><h2>9 districts + Dapeng</h2></div>
-          <button type="button" class="panel-close" aria-label="Close layers panel" @click="mobilePanel = null"><X :size="16" /></button>
+          <div><p class="eyebrow">{{ $t('shenzhen.adminAreas') }}</p><h2>{{ $t('shenzhen.districts') }}</h2></div>
+          <button type="button" class="panel-close" :aria-label="$t('shenzhen.closeLayers')" @click="mobilePanel = null"><X :size="16" /></button>
         </div>
         <p v-if="dataError" class="data-error"><TriangleAlert :size="14" /> {{ dataError }}</p>
         <div class="district-list">
@@ -399,21 +425,21 @@ function osmLink() {
             :class="{ active: activeDistrict === zone.name }"
             @click="focusDistrict(zone.name)"
           >
-            <span class="district-name">{{ zone.name }}<small>{{ zone.nameEn }} · functional zone</small></span>
+            <span class="district-name">{{ zone.name }}<small>{{ zone.nameEn }} · {{ $t('shenzhen.functionalZone') }}</small></span>
             <span class="district-meta mono">{{ zone.areaKm2 ? `${zone.areaKm2.toFixed(0)} km²` : 'no polygon' }}</span>
           </button>
         </div>
         <div class="panel-section">
-          <div class="section-title"><Layers3 :size="14" /><span>Map layers</span></div>
+          <div class="section-title"><Layers3 :size="14" /><span>{{ $t('shenzhen.layers') }}</span></div>
           <label v-for="layer in layerToggles" :key="layer.key" class="layer-row" :class="{ disabled: layer.key === 'streets' && !status.detailAvailable }">
-            <span>{{ layer.label }}<small v-if="layer.note">{{ layer.note }}</small></span>
+            <span>{{ $t(`shenzhen.${layer.i18n}`) }}<small v-if="layer.note">{{ $t(`shenzhen.${layer.note}`) }}</small></span>
             <input type="checkbox" role="switch" :checked="Boolean(settings[layer.key])" @change="setLayer(layer.key, $event)" />
           </label>
         </div>
         <div class="panel-section">
-          <div class="section-title"><MapPin :size="14" /><span>POI categories</span><button type="button" class="text-action" @click="allCategories">All</button><button type="button" class="text-action" @click="noCategories">None</button></div>
+          <div class="section-title"><MapPin :size="14" /><span>{{ $t('shenzhen.poiCategories') }}</span><button type="button" class="text-action" @click="allCategories">{{ $t('shenzhen.all') }}</button><button type="button" class="text-action" @click="noCategories">{{ $t('shenzhen.none') }}</button></div>
           <label v-for="item in categories" :key="item.category" class="layer-row compact">
-            <span>{{ item.label }}</span>
+            <span>{{ $t(`shenzhen.${item.category}`) }}</span>
             <input type="checkbox" role="switch" :checked="(settings.poiMask & item.bit) !== 0" @change="toggleCategory(item.bit)" />
           </label>
         </div>
@@ -423,7 +449,7 @@ function osmLink() {
         <canvas
           ref="surface"
           :data-gpu-state="state"
-          aria-label="Shenzhen 3D digital twin WebGPU map"
+          :aria-label="$t('shenzhen.brand')"
           @pointermove="pointer($event, 'move')"
           @pointerdown="pointer($event, 'down')"
           @pointerup="pointer($event, 'up')"
@@ -452,19 +478,19 @@ function osmLink() {
           <span><i></i>{{ status.mode }} / {{ status.level }}</span>
           <span>LOD {{ status.lod }}</span>
           <span>Z {{ status.zoom.toFixed(1) }}</span>
-          <span v-if="status.loading" class="loading"><Loader2 :size="12" class="spin" /> loading tiles</span>
-          <span v-else-if="status.level === 'City'">city overview</span>
-          <span v-else>{{ status.loadedTiles }} / {{ status.totalTiles }} tiles</span>
+          <span v-if="status.loading" class="loading"><Loader2 :size="12" class="spin" /> {{ $t('shenzhen.loadingTiles') }}</span>
+          <span v-else-if="status.level === 'City'">{{ $t('shenzhen.city') }}</span>
+          <span v-else>{{ status.loadedTiles }} / {{ status.totalTiles }} {{ $t('shenzhen.tiles') }}</span>
         </div>
         <div v-if="state !== 'ready'" class="stage-notice">
           <GpuNotice :state="state" :detail="detail" @retry="start" />
         </div>
-        <div class="stage-caption mono"><MapPin :size="13" /> Drag to pan · right-drag to tilt · scroll to zoom</div>
+        <div class="stage-caption mono"><MapPin :size="13" /> {{ $t('shenzhen.mapHint') }}</div>
         <div class="stage-status">
           <span class="mono">{{ status.level }} · LOD {{ status.lod }}</span>
           <span class="mono">Z {{ status.zoom.toFixed(1) }}</span>
-          <span class="mono">{{ status.buildings.toLocaleString('en') }} buildings</span>
-          <span class="mono">{{ status.pois.toLocaleString('en') }} POIs</span>
+          <span class="mono">{{ status.buildings.toLocaleString('en') }} {{ $t('shenzhen.buildingsCount') }}</span>
+          <span class="mono">{{ status.pois.toLocaleString('en') }} {{ $t('shenzhen.poisCount') }}</span>
           <span class="mono">{{ fps || '—' }} FPS</span>
           <span class="mono">{{ resolution }}</span>
           <span class="mono">{{ runtime }}</span>
@@ -474,54 +500,54 @@ function osmLink() {
 
       <aside class="twin-panel info-panel" :class="{ open: mobilePanel === 'info' }">
         <div class="panel-heading">
-          <div><p class="eyebrow">Inspector</p><h2>{{ selection ? 'Selected object' : 'City overview' }}</h2></div>
-          <button type="button" class="panel-close" aria-label="Close inspector" @click="mobilePanel = null"><X :size="16" /></button>
+          <div><p class="eyebrow">{{ $t('shenzhen.inspector') }}</p><h2>{{ selection ? $t('shenzhen.selectedObject') : $t('shenzhen.cityOverview') }}</h2></div>
+          <button type="button" class="panel-close" :aria-label="$t('shenzhen.closeInspector')" @click="mobilePanel = null"><X :size="16" /></button>
         </div>
         <template v-if="selection">
           <div class="selection-title">
-            <p class="eyebrow">{{ selection.kind }}</p>
-            <h3>{{ selection.title }}</h3>
+            <p class="eyebrow">{{ locale === 'zh' ? (zhKinds[selection.kind] ?? selection.kind) : selection.kind }}</p>
+            <h3>{{ selectionTitle }}</h3>
             <p>{{ selection.subtitle }}</p>
           </div>
           <dl class="selection-fields">
-            <div v-for="field in selection.fields" :key="field.label"><dt>{{ field.label }}</dt><dd>{{ field.value }}</dd></div>
+            <div v-for="field in selection.fields" :key="field.label"><dt>{{ fieldLabel(field.label) }}</dt><dd>{{ fieldValue(field.value) }}</dd></div>
           </dl>
           <p class="selection-source"><span>Source</span>{{ selection.source }}</p>
           <p v-if="selection.note" class="selection-note">{{ selection.note }}</p>
-          <a v-if="selection.coordinates" class="osm-link" :href="osmLink()" target="_blank" rel="noopener noreferrer">Open coordinates in OpenStreetMap <ExternalLink :size="13" /></a>
+          <a v-if="selection.coordinates" class="osm-link" :href="osmLink()" target="_blank" rel="noopener noreferrer">{{ $t('shenzhen.openOsm') }} <ExternalLink :size="13" /></a>
         </template>
         <template v-else>
           <div class="overview-copy">
-            <p>This map is built from real open geodata. District polygons come from DataV GeoAtlas, converted from GCJ-02 to WGS84; roads, buildings, POIs, water and street-boundary lines come from OpenStreetMap via OpenFreeMap vector tiles; terrain is a real DEM.</p>
+            <p>{{ $t('shenzhen.overviewText') }}</p>
             <dl class="overview-stats">
-              <div><dt>Districts</dt><dd>9</dd></div>
-              <div><dt>Mapped buildings</dt><dd>{{ (manifest?.counts.buildings ?? 0).toLocaleString('en') }}</dd></div>
-              <div><dt>Named POIs</dt><dd>{{ (manifest?.counts.pois ?? 0).toLocaleString('en') }}</dd></div>
-              <div><dt>Named road segments</dt><dd>{{ (manifest?.counts.roads ?? 0).toLocaleString('en') }}</dd></div>
+              <div><dt>{{ $t('shenzhen.districtsCount') }}</dt><dd>9</dd></div>
+              <div><dt>{{ $t('shenzhen.mappedBuildings') }}</dt><dd>{{ (manifest?.counts.buildings ?? 0).toLocaleString('en') }}</dd></div>
+              <div><dt>{{ $t('shenzhen.namedPois') }}</dt><dd>{{ (manifest?.counts.pois ?? 0).toLocaleString('en') }}</dd></div>
+              <div><dt>{{ $t('shenzhen.namedRoads') }}</dt><dd>{{ (manifest?.counts.roads ?? 0).toLocaleString('en') }}</dd></div>
             </dl>
-            <p class="instruction">Click a district, a building footprint or a named POI. Search is limited to records present in the bundled index.</p>
+            <p class="instruction">{{ $t('shenzhen.instruction') }}</p>
           </div>
         </template>
         <details class="coverage-box">
-          <summary><span>Data coverage & limits</span><ChevronDown :size="15" /></summary>
+          <summary><span>{{ $t('shenzhen.coverage') }}</span><ChevronDown :size="15" /></summary>
           <div class="coverage-list">
             <p v-for="[key, note] in coverage" :key="key"><strong>{{ key }}</strong>{{ note }}</p>
-            <p v-if="!coverage.length">Loading source notes…</p>
+            <p v-if="!coverage.length">{{ $t('shenzhen.loadingNotes') }}</p>
           </div>
         </details>
         <div class="source-list">
-          <p class="eyebrow">Sources</p>
+          <p class="eyebrow">{{ $t('shenzhen.sources') }}</p>
           <a v-for="source in manifest?.sources" :key="source.name" :href="source.url" target="_blank" rel="noopener noreferrer">
             <span>{{ source.name }}<small>{{ source.license }}</small></span><ExternalLink :size="12" />
           </a>
-          <p v-if="manifest" class="source-date mono">BUILT {{ formattedDate }} · WGS84 / EPSG:4326</p>
+          <p v-if="manifest" class="source-date mono">{{ $t('shenzhen.built') }} {{ formattedDate }} · WGS84 / EPSG:4326</p>
         </div>
       </aside>
     </div>
 
-    <nav class="mobile-tabs" aria-label="Map panels">
-      <button type="button" :class="{ active: mobilePanel === 'layers' }" @click="mobilePanel = mobilePanel === 'layers' ? null : 'layers'"><Layers3 :size="15" /> Layers</button>
-      <button type="button" :class="{ active: mobilePanel === 'info' }" @click="mobilePanel = mobilePanel === 'info' ? null : 'info'"><MapPin :size="15" /> Inspector</button>
+    <nav class="mobile-tabs" :aria-label="$t('shenzhen.mobilePanels')">
+      <button type="button" :class="{ active: mobilePanel === 'layers' }" @click="mobilePanel = mobilePanel === 'layers' ? null : 'layers'"><Layers3 :size="15" /> {{ $t('shenzhen.layersTab') }}</button>
+      <button type="button" :class="{ active: mobilePanel === 'info' }" @click="mobilePanel = mobilePanel === 'info' ? null : 'info'"><MapPin :size="15" /> {{ $t('shenzhen.inspectorTab') }}</button>
     </nav>
   </section>
 </template>

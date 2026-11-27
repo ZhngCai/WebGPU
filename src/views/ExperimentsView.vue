@@ -6,13 +6,13 @@ import { experimentRange, experiments } from '../experiments/catalog'
 <template>
   <section class="shell section-view catalog">
     <div class="section-heading">
-      <p class="eyebrow">{{ experimentRange }} / Experiment index</p>
-      <h1>Experiments.</h1>
-      <p>Hands-on studies in simulation, materials, light, and procedural worlds.</p>
+      <p class="eyebrow">{{ experimentRange }} / {{ $t('catalog.eyebrow') }}</p>
+      <h1>{{ $t('catalog.title') }}</h1>
+      <p>{{ $t('catalog.intro') }}</p>
     </div>
     <div class="catalog-strip mono">
-      <span>{{ String(experiments.length).padStart(2, '0') }} STUDIES</span>
-      <span>NATIVE WEBGPU / WGSL</span>
+      <span>{{ String(experiments.length).padStart(2, '0') }} {{ $t('catalog.studies') }}</span>
+      <span>{{ $t('catalog.native') }}</span>
     </div>
     <div class="catalog-grid">
       <ExperimentCard v-for="entry in experiments" :key="entry.id" :entry="entry" />

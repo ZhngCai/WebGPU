@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { ArrowUpRight } from '@lucide/vue'
 import { RouterLink } from 'vue-router'
+import { useI18n } from 'vue-i18n'
+const { t } = useI18n()
 
 defineProps<{ page: 'technology' | 'about' }>()
 </script>
@@ -8,18 +10,18 @@ defineProps<{ page: 'technology' | 'about' }>()
 <template>
   <section class="shell section-view">
     <div class="section-heading">
-      <p class="eyebrow">{{ page === 'technology' ? 'Lab notes / Engine' : 'Lab notes / About' }}</p>
-      <h1>{{ page === 'technology' ? 'Under the hood.' : 'Curiosity, rendered.' }}</h1>
-      <p v-if="page === 'technology'">Native WebGPU, programmable WGSL shaders, and a browser that can talk directly to your graphics device.</p>
-      <p v-else>WebGPU Lab is a collection of interactive studies in what a GPU can do. Take control of each scene and see how the system responds.</p>
+      <p class="eyebrow">{{ page === 'technology' ? t('info.technologyEyebrow') : t('info.aboutEyebrow') }}</p>
+      <h1>{{ page === 'technology' ? t('info.technologyTitle') : t('info.aboutTitle') }}</h1>
+      <p v-if="page === 'technology'">{{ t('info.technologyIntro') }}</p>
+      <p v-else>{{ t('info.aboutIntro') }}</p>
     </div>
     <div v-if="page === 'technology'" class="notes">
-      <article><p class="eyebrow">01 / Compute</p><h2>Parallel simulation</h2><p>Compute shaders keep the state of each simulation on the GPU. Only control values travel from the CPU each frame.</p></article>
-      <article><p class="eyebrow">02 / Render</p><h2>Drawn in real time</h2><p>Render pipelines read that state directly, producing a new image as you interact with the scene.</p></article>
-      <article><p class="eyebrow">03 / Support</p><h2>Check the device</h2><p>Use a browser with WebGPU enabled, on HTTPS or localhost. The lab checks for an adapter and device instead of assuming support from the browser name.</p></article>
-      <article><p class="eyebrow">04 / Geospatial</p><h2>Real data, visible gaps</h2><p>Study 10 uses OpenStreetMap via OpenFreeMap, DataV district polygons converted from GCJ-02 to WGS84, and a real DEM. Missing building names and POI contact fields are labelled instead of invented.</p></article>
+      <article><p class="eyebrow">01 / {{ t('info.compute') }}</p><h2>{{ t('info.computeTitle') }}</h2><p>{{ t('info.computeText') }}</p></article>
+      <article><p class="eyebrow">02 / {{ t('info.render') }}</p><h2>{{ t('info.renderTitle') }}</h2><p>{{ t('info.renderText') }}</p></article>
+      <article><p class="eyebrow">03 / {{ t('info.support') }}</p><h2>{{ t('info.supportTitle') }}</h2><p>{{ t('info.supportText') }}</p></article>
+      <article><p class="eyebrow">04 / {{ t('info.geo') }}</p><h2>{{ t('info.geoTitle') }}</h2><p>{{ t('info.geoText') }}</p></article>
     </div>
-    <RouterLink class="button button--solid" to="/experiments">Browse experiments <ArrowUpRight :size="16" /></RouterLink>
+    <RouterLink class="button button--solid" to="/experiments">{{ t('info.browse') }} <ArrowUpRight :size="16" /></RouterLink>
   </section>
 </template>
 

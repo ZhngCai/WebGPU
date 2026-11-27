@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import { Pause, Play, RotateCcw, Sparkles } from '@lucide/vue'
+import { useI18n } from 'vue-i18n'
 import type { Control, Settings } from '../experiments/catalog'
 
-defineProps<{
+const props = defineProps<{
   controls: Control[]
   values: Settings
   paused: boolean
   disabled: boolean
   actionLabel?: string
   scrollable?: boolean
+  entryId?: string
 }>()
 const emit = defineEmits<{
   update: [id: string, value: number]
@@ -17,7 +19,23 @@ const emit = defineEmits<{
   action: []
 }>()
 
+const { t, te } = useI18n()
 const countFormat = new Intl.NumberFormat('en')
+
+function label(control: Control) {
+  const key = `entries.${props.entryId}.controls.${control.id}`
+  return props.entryId && te(key) ? t(key) : control.label
+}
+
+function hint(control: Control) {
+  const key = `entries.${props.entryId}.hints.${control.id}`
+  return props.entryId && te(key) ? t(key) : control.kind === 'toggle' ? control.hint : undefined
+}
+
+function optionLabel(control: Extract<Control, { kind: 'select' }>, index: number) {
+  const key = `entries.${props.entryId}.options.${control.id}.${index}`
+  return props.entryId && te(key) ? t(key) : control.options[index]
+}
 
 function displayValue(control: Extract<Control, { kind: 'range' }>, value: number) {
   return (control.decimals === undefined ? countFormat.format(value) : value.toFixed(control.decimals)) + (control.suffix ?? '')
@@ -36,17 +54,17 @@ function change(event: Event, id: string) {
 <template>
   <aside class="control-panel" :class="{ 'control-panel--scroll': scrollable }" aria-labelledby="controls-title">
     <div class="panel-heading">
-      <p class="eyebrow">INTERFACE / LIVE</p>
-      <h2 id="controls-title">Scene controls</h2>
+      <p class="eyebrow">{{ t('common.interfaceLive') }}</p>
+      <h2 id="controls-title">{{ t('common.sceneControls') }}</h2>
     </div>
     <fieldset :disabled="disabled">
-      <legend class="sr-only">Parameters</legend>
+      <legend class="sr-only">{{ t('common.parameters') }}</legend>
       <div class="panel-body">
         <div class="control-list">
           <slot name="presets" />
           <div v-for="control in controls" :key="control.id" class="control" :class="{ inactive: control.available?.(values) === false }">
             <label :for="`input-${control.id}`" :class="{ 'toggle-label': control.kind === 'toggle' }">
-              <span>{{ control.label }}</span>
+              <span>{{ label(control) }}</span>
               <output v-if="control.kind === 'range'" class="mono" :for="`input-${control.id}`" aria-hidden="true">
                 {{ displayValue(control, values[control.id]) }}
               </output>
@@ -57,7 +75,7 @@ function change(event: Event, id: string) {
                 role="switch"
                 :checked="Boolean(values[control.id])"
                 :disabled="control.available?.(values) === false"
-                :aria-describedby="control.hint ? `hint-${control.id}` : undefined"
+                :aria-describedby="hint(control) ? `hint-${control.id}` : undefined"
                 @change="change($event, control.id)"
               />
             </label>
@@ -82,17 +100,17 @@ function change(event: Event, id: string) {
               @change="change($event, control.id)"
             >
               <option v-for="(option, index) in control.options" :key="option" :value="index" :disabled="control.optionAvailable?.(index, values) === false">
-                {{ option }}
+                {{ optionLabel(control, index) }}
               </option>
             </select>
-            <p v-else-if="control.hint" :id="`hint-${control.id}`" class="hint">{{ control.hint }}</p>
+            <p v-else-if="hint(control)" :id="`hint-${control.id}`" class="hint">{{ hint(control) }}</p>
           </div>
         </div>
         <div class="panel-actions">
           <button type="button" class="button" @click="emit('pause')">
-            <Play v-if="paused" :size="15" /><Pause v-else :size="15" /> {{ paused ? 'Resume' : 'Pause' }}
+            <Play v-if="paused" :size="15" /><Pause v-else :size="15" /> {{ paused ? t('common.resume') : t('common.pause') }}
           </button>
-          <button type="button" class="button" @click="emit('reset')"><RotateCcw :size="15" /> Reset</button>
+          <button type="button" class="button" @click="emit('reset')"><RotateCcw :size="15" /> {{ t('common.reset') }}</button>
           <button v-if="actionLabel" type="button" class="button scene-action" @click="emit('action')">
             <Sparkles :size="15" /> {{ actionLabel }}
           </button>

@@ -2,6 +2,7 @@
 import { ArrowLeft, ArrowUpRight, Bookmark, FolderOpen, LocateFixed, Maximize, Minimize, Mouse, Shuffle } from '@lucide/vue'
 import { onKeyStroke, StorageSerializers, useFullscreen, useLocalStorage, useScrollLock } from '@vueuse/core'
 import { computed, reactive, shallowRef, toRaw, useTemplateRef, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { RouterLink, useRouter } from 'vue-router'
 import ControlPanel from '../components/ControlPanel.vue'
 import GpuNotice from '../components/GpuNotice.vue'
@@ -9,11 +10,21 @@ import { useGpuScene } from '../composables/useGpuScene'
 import type { ExperimentEntry, Settings } from '../experiments/catalog'
 
 const props = defineProps<{ entry: ExperimentEntry }>()
+const { t, te } = useI18n()
 const router = useRouter()
 const stage = useTemplateRef<HTMLElement>('stage')
 const surface = useTemplateRef<HTMLCanvasElement>('surface')
 const fullscreenButton = useTemplateRef<HTMLButtonElement>('fullscreen')
 const defaults = Object.fromEntries(props.entry.controls.map(control => [control.id, control.initial]))
+const entryText = (field: 'title' | 'category' | 'description' | 'gesture' | 'actionLabel') => {
+  const key = field === 'actionLabel' ? `entries.${props.entry.id}.action` : `entries.${props.entry.id}.${field}`
+  return te(key) ? t(key) : props.entry[field]
+}
+const title = computed(() => entryText('title'))
+const category = computed(() => entryText('category'))
+const description = computed(() => entryText('description'))
+const gesture = computed(() => entryText('gesture'))
+const actionLabel = computed(() => entryText('actionLabel'))
 const values = reactive({ ...defaults })
 const config = props.entry.configuration
 const configMessage = shallowRef('')
@@ -161,11 +172,11 @@ function zoom(event: WheelEvent) {
 
 <template>
   <section class="shell experiment-view" :class="{ advanced: entry.advanced }" :style="{ '--scene-accent': entry.accent }">
-    <RouterLink class="back-link mono" :to="{ name: 'experiments' }"><ArrowLeft :size="14" /> Experiment index</RouterLink>
+    <RouterLink class="back-link mono" :to="{ name: 'experiments' }"><ArrowLeft :size="14" /> {{ t('common.back') }}</RouterLink>
     <div class="scene-heading">
-      <p class="eyebrow">Study {{ entry.number }} / {{ entry.category }}</p>
-      <h1>{{ entry.title }}</h1>
-      <p>{{ entry.description }}</p>
+      <p class="eyebrow">{{ t('common.study') }} {{ entry.number }} / {{ category }}</p>
+      <h1>{{ title }}</h1>
+      <p>{{ description }}</p>
     </div>
 
     <div class="workbench">
@@ -174,7 +185,7 @@ function zoom(event: WheelEvent) {
           ref="surface"
           :data-gpu-state="state"
           :class="{ orbit: entry.orbit }"
-          :aria-label="`${entry.title} interactive WebGPU scene`"
+          :aria-label="`${title} interactive WebGPU scene`"
           @pointermove="pointer($event, 'move')"
           @pointerdown="pointer($event, 'down')"
           @pointerup="pointer($event, 'up')"
@@ -195,7 +206,7 @@ function zoom(event: WheelEvent) {
             class="button fullscreen"
             type="button"
             :disabled="state !== 'ready'"
-            :aria-label="expanded || isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'"
+            :aria-label="expanded || isFullscreen ? t('common.exitFullscreen') : t('common.fullscreen')"
             @click="toggleFullscreen"
           >
             <Minimize v-if="expanded || isFullscreen" :size="17" /><Maximize v-else :size="17" />
@@ -204,14 +215,15 @@ function zoom(event: WheelEvent) {
         <div v-if="state !== 'ready'" class="stage-notice">
           <GpuNotice :state="state" :detail="detail" @retry="start" />
         </div>
-        <div v-else class="stage-caption mono"><Mouse :size="14" /> {{ entry.gesture }}</div>
+        <div v-else class="stage-caption mono"><Mouse :size="14" /> {{ gesture }}</div>
       </div>
       <ControlPanel
         :controls="entry.controls"
+        :entry-id="entry.id"
         :values="values"
         :disabled="state !== 'ready'"
         :paused="paused"
-        :action-label="entry.actionLabel"
+        :action-label="actionLabel"
         :scrollable="entry.advanced"
         @update="updateSetting"
         @pause="paused = !paused"
@@ -220,9 +232,9 @@ function zoom(event: WheelEvent) {
       >
         <template v-if="entry.presets" #presets>
           <label class="preset-control">
-            <span>Scene preset</span>
+            <span>{{ t('common.preset') }}</span>
             <select :value="presetIndex" @change="selectPreset">
-              <option :value="-1" disabled>Custom</option>
+              <option :value="-1" disabled>{{ t('common.custom') }}</option>
               <option v-for="(preset, index) in entry.presets" :key="preset.name" :value="index">{{ preset.name }}</option>
             </select>
           </label>
@@ -233,7 +245,7 @@ function zoom(event: WheelEvent) {
             <button type="button" class="button" @click="saveConfiguration"><Bookmark :size="15" /> Save</button>
             <button type="button" class="button" :disabled="!saved" @click="loadConfiguration"><FolderOpen :size="15" /> Load saved</button>
           </template>
-          <button v-if="entry.orbit" type="button" class="button" :class="{ 'full-action': !config }" @click="resetView"><LocateFixed :size="15" /> Reset view</button>
+          <button v-if="entry.orbit" type="button" class="button" :class="{ 'full-action': !config }" @click="resetView"><LocateFixed :size="15" /> {{ t('common.resetView') }}</button>
           <p v-if="configMessage" class="configuration-status full-action" role="status">{{ configMessage }}</p>
         </template>
       </ControlPanel>
@@ -261,7 +273,7 @@ function zoom(event: WheelEvent) {
     <p v-if="entry.note" class="experiment-note">{{ entry.note }}</p>
     <footer class="scene-footer mono">
       <span><i></i> NATIVE WEBGPU / WGSL</span>
-      <span><kbd>ESC</kbd> Back to experiments</span>
+      <span><kbd>ESC</kbd> {{ t('common.back') }}</span>
     </footer>
   </section>
 </template>
