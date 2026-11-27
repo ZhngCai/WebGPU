@@ -79,23 +79,23 @@ test('leaving the homepage and each experiment releases its buffers, textures, c
   await readyCanvas(page)
   await page.getByRole('link', { name: 'Enter the Lab' }).click()
   const cards = page.locator('.experiment-card')
-  await expect(cards).toHaveCount(9)
+  await expect(cards).toHaveCount(10)
   const queueTotals = []
   const recordExit = async () => {
     const { sessions } = await page.evaluate(() => window.gpuProbe.snapshot())
     queueTotals.push(sessions.at(-1).submits)
   }
   await recordExit()
-  for (let i = 0; i < 9; i++) {
+  for (let i = 0; i < 10; i++) {
     await cards.nth(i).click()
     await readyCanvas(page)
     await page.keyboard.press('Escape')
-    await expect(cards).toHaveCount(9)
+    await expect(cards).toHaveCount(10)
     await recordExit()
   }
   const { sessions, unconfigured } = await page.evaluate(() => window.gpuProbe.snapshot())
-  expect(sessions).toHaveLength(10)
-  expect(unconfigured).toBe(10)
+  expect(sessions).toHaveLength(11)
+  expect(unconfigured).toBe(11)
   for (const [index, session] of sessions.entries()) {
     expect(session.destroyed).toBe(true)
     expect(session.allocations).toBeGreaterThan(1)

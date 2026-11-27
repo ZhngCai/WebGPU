@@ -213,6 +213,7 @@ export function useGpuScene(
     const pointer = frame.pointer
     if (phase === 'leave') {
       pointer.active = pointer.down = false
+      pointer.button = -1
     } else if (bounds.width > 0 && bounds.height > 0) {
       const x = Math.max(-1, Math.min(1, (event.clientX - bounds.left) * 2 / bounds.width - 1))
       const y = Math.max(-1, Math.min(1, 1 - (event.clientY - bounds.top) * 2 / bounds.height))
@@ -223,8 +224,14 @@ export function useGpuScene(
       pointer.x = x
       pointer.y = y
       pointer.active = true
-      if (phase === 'down') pointer.down = pointer.pressed = true
-      if (phase === 'up') pointer.down = false
+      if (phase === 'down') {
+        pointer.down = pointer.pressed = true
+        pointer.button = 'button' in event ? event.button : 0
+      }
+      if (phase === 'up') {
+        pointer.down = false
+        pointer.button = -1
+      }
       if ('deltaY' in event) pointer.wheel += Math.sign(event.deltaY) * Math.min(Math.abs(event.deltaY), 120)
     }
     if (!options.decorative || !paused()) requestFrame()
@@ -261,6 +268,7 @@ export function useGpuScene(
       const pointer = frame.pointer
       pointer.active = pointer.down = pointer.pressed = false
       pointer.dragX = pointer.dragY = pointer.wheel = 0
+      pointer.button = -1
     }
     invalidate()
   })

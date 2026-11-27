@@ -9,6 +9,7 @@ export interface ScenePointer {
   down: boolean
   pressed: boolean
   wheel: number
+  button: number
 }
 
 export interface SceneFrame {
@@ -52,7 +53,7 @@ export type SceneFactory = (gpu: WebGPUContext) => Promise<GpuScene>
 export function createFrame(): SceneFrame {
   return {
     time: 0, dt: 0, width: 1, height: 1, fps: 0,
-    pointer: { x: 0, y: 0, dragX: 0, dragY: 0, active: false, down: false, pressed: false, wheel: 0 },
+    pointer: { x: 0, y: 0, dragX: 0, dragY: 0, active: false, down: false, pressed: false, wheel: 0, button: -1 },
   }
 }
 

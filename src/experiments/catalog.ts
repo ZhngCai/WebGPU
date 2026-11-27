@@ -6,6 +6,7 @@ import { blackHole } from './black-hole/entry'
 import { galaxy } from './galaxy/entry'
 import { molecular } from './molecular/entry'
 import { rayTracing } from './ray-tracing/entry'
+import { shenzhen } from './shenzhen/entry'
 
 export type Control = {
   id: string
@@ -33,6 +34,7 @@ export interface ExperimentEntry {
   orbit?: boolean
   actionLabel?: string
   advanced?: boolean
+  customView?: boolean
   inspectable?: boolean
   note?: string
   presets?: { name: string; values: Settings }[]
@@ -146,6 +148,7 @@ export const experiments: ExperimentEntry[] = [
   molecular,
   rayTracing,
   galaxy,
+  shenzhen,
 ]
 
 export const experimentRange = `${experiments[0].number}–${experiments[experiments.length - 1].number}`

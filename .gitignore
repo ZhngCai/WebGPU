@@ -2,5 +2,5 @@ node_modules/
 dist/
 playwright-report/
 test-results/
-.DS_Store
-需求/
+.DS_Store.venv-shenzhen/
+scripts/shenzhen/__pycache__/

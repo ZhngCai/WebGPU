@@ -10,7 +10,7 @@ export const positionNormalLayout: GPUVertexBufferLayout = {
   ],
 }
 
-export function uploadBuffer(gpu: WebGPUContext, label: string, data: ArrayBufferView<ArrayBuffer>, usage: GPUBufferUsageFlags) {
+export function uploadBuffer(gpu: WebGPUContext, label: string, data: ArrayBufferView<ArrayBufferLike>, usage: GPUBufferUsageFlags) {
   const buffer = gpu.resources.own(gpu.device.createBuffer({
     label, size: Math.ceil(data.byteLength / 4) * 4, usage, mappedAtCreation: true,
   }))

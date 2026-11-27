@@ -84,8 +84,9 @@ const { state, detail, start, updatePointer } = useGpuScene(surface, createParti
 .advanced-title { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 14px 24px; margin-bottom: 22px; }
 .advanced-title h2 { font-size: clamp(1.95rem, 4.4vw, 4.2rem); letter-spacing: -.065em; line-height: 1.1; }
 .advanced-title .text-link { padding-bottom: 4px; }
-.advanced-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
-@media (max-width: 1080px) { .advanced-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.advanced-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 1240px) { .advanced-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 880px) { .advanced-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 560px) { .advanced-grid { grid-template-columns: 1fr; } }
 .hero-copy { z-index: 1; animation: arrive .65s ease-out both; }
 .tag { display: flex; align-items: center; gap: 13px; margin-bottom: clamp(20px, 4vh, 38px); }
