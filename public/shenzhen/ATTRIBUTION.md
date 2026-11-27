@@ -39,3 +39,9 @@ offline dataset; the build cache and third-party API responses are not included.
   rendered; the UI states this limitation.
 - The galaxy-style "heat" layer on the map is an aggregation of mapped POI
   counts per cell. It is not footfall, population or real-time activity data.
+- No BIM, textured 3D models or facade material tags are available. Facade
+  materials, window patterns and the 512 × 128 base-color atlas are procedural
+  approximations, not surveyed textures.
+- Tree instances are placed procedurally inside mapped parks/green polygons;
+  they are not surveyed tree locations. Road widths and lane markings are
+  approximations based on OSM road classes, not lane-level survey data.

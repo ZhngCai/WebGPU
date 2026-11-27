@@ -148,7 +148,8 @@ export interface MapLabel {
 }
 
 export interface SceneStatus {
-  level: 'City' | 'District' | 'Street' | 'Shop'
+  level: 'City' | 'District' | 'Street' | 'Building' | 'Close-up' | 'Shop'
+  lod: number
   zoom: number
   buildings: number
   pois: number
@@ -181,6 +182,9 @@ export interface ShenzhenApi {
   resetView(): void
   setMode(mode: '2D' | '3D'): void
   selectAt(x: number, y: number): void
+  zoomBy(factor: number): void
+  zoomAt(factor: number, x: number, y: number): void
+  focusSelection(): void
   selectLabel(label: MapLabel): void
   clearSelection(): void
   status(): SceneStatus

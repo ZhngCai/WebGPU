@@ -39,7 +39,7 @@ const dataError = shallowRef('')
 const mobilePanel = shallowRef<'layers' | 'info' | null>(null)
 const immersive = shallowRef(false)
 const status = shallowRef<SceneStatus>({
-  level: 'City', zoom: 11, buildings: 0, pois: 0, loadedTiles: 0, totalTiles: 0,
+  level: 'City', lod: 0, zoom: 11, buildings: 0, pois: 0, loadedTiles: 0, totalTiles: 0,
   loading: true, mode: '3D', detailAvailable: false,
 })
 const query = shallowRef('')
@@ -50,6 +50,8 @@ const results = shallowRef<SearchEntry[]>([])
 const activeResult = shallowRef(0)
 const index = shallowRef<SearchEntry[]>()
 const press = { x: 0, y: 0 }
+const touchPoints = new Map<number, { x: number; y: number }>()
+let pinchDistance = 0
 const { isFullscreen, isSupported, enter, exit } = useFullscreen(stage, { autoExit: true })
 const dataController = new AbortController()
 let searchController: AbortController | undefined
@@ -241,14 +243,46 @@ function noCategories() {
 }
 
 function pointer(event: PointerEvent, phase: 'move' | 'down' | 'up' | 'leave') {
-  if (!event.isPrimary || !surface.value) return
-  if (phase === 'down' && event.button !== 0 && event.button !== 2) return
+  if (!surface.value) return
+  if (event.pointerType === 'touch') {
+    if (phase === 'down') touchPoints.set(event.pointerId, { x: event.clientX, y: event.clientY })
+    if (phase === 'move' && touchPoints.has(event.pointerId)) touchPoints.set(event.pointerId, { x: event.clientX, y: event.clientY })
+    if (phase === 'up' || phase === 'leave') touchPoints.delete(event.pointerId)
+    if (touchPoints.size >= 2) {
+      const [a, b] = [...touchPoints.values()]
+      const distance = Math.hypot(a.x - b.x, a.y - b.y)
+      if (pinchDistance && distance > 0) api.value?.zoomBy(pinchDistance / distance)
+      pinchDistance = distance
+      event.preventDefault()
+      invalidate()
+      return
+    }
+    if (touchPoints.size < 2) pinchDistance = 0
+  }
+  if (!event.isPrimary || (phase === 'down' && event.button !== 0 && event.button !== 2)) return
   if (phase === 'down') {
     press.x = event.clientX
     press.y = event.clientY
     surface.value.setPointerCapture(event.pointerId)
   }
   updatePointer(event, surface.value.getBoundingClientRect(), phase)
+}
+
+function zoomTo(event: MouseEvent) {
+  if (!surface.value) return
+  const bounds = surface.value.getBoundingClientRect()
+  api.value?.zoomAt(.52, (event.clientX - bounds.x) / bounds.width * 2 - 1, 1 - (event.clientY - bounds.y) / bounds.height * 2)
+  invalidate()
+}
+
+function zoomButton(factor: number) {
+  api.value?.zoomBy(factor)
+  invalidate()
+}
+
+function focusSelection() {
+  api.value?.focusSelection()
+  invalidate()
 }
 
 function inspect(event: MouseEvent) {
@@ -259,7 +293,7 @@ function inspect(event: MouseEvent) {
 }
 
 function zoom(event: WheelEvent) {
-  if (!surface.value || event.ctrlKey) return
+  if (!surface.value) return
   event.preventDefault()
   updatePointer(event, surface.value.getBoundingClientRect(), 'wheel')
 }
@@ -328,7 +362,10 @@ function osmLink() {
         <button type="button" class="icon-button" :aria-label="paused ? 'Resume animation' : 'Pause animation'" @click="togglePause">
           <Play v-if="paused" :size="17" /><Pause v-else :size="17" />
         </button>
-        <button type="button" class="icon-button" aria-label="Reset map view" @click="resetView"><LocateFixed :size="17" /></button>
+        <button type="button" class="icon-button" aria-label="Zoom in" @click="zoomButton(.65)"><Plus :size="17" /></button>
+        <button type="button" class="icon-button" aria-label="Zoom out" @click="zoomButton(1.55)"><Minus :size="17" /></button>
+        <button type="button" class="icon-button" :disabled="!selection" aria-label="Focus selected object" @click="focusSelection"><LocateFixed :size="17" /></button>
+        <button type="button" class="icon-button" aria-label="Reset map view" @click="resetView"><RotateCcw :size="17" /></button>
         <button type="button" class="icon-button" :aria-label="isFullscreen || immersive ? 'Exit fullscreen' : 'Enter fullscreen'" @click="toggleFullscreen">
           <Minimize v-if="isFullscreen || immersive" :size="17" /><Maximize v-else :size="17" />
         </button>
@@ -395,6 +432,7 @@ function osmLink() {
           @lostpointercapture="pointer($event, 'leave')"
           @wheel="zoom"
           @click="inspect"
+          @dblclick="zoomTo"
           @contextmenu.prevent
         ></canvas>
         <div class="label-layer" aria-hidden="true">
@@ -412,6 +450,7 @@ function osmLink() {
         </div>
         <div class="stage-hud mono">
           <span><i></i>{{ status.mode }} / {{ status.level }}</span>
+          <span>LOD {{ status.lod }}</span>
           <span>Z {{ status.zoom.toFixed(1) }}</span>
           <span v-if="status.loading" class="loading"><Loader2 :size="12" class="spin" /> loading tiles</span>
           <span v-else-if="status.level === 'City'">city overview</span>
@@ -422,7 +461,7 @@ function osmLink() {
         </div>
         <div class="stage-caption mono"><MapPin :size="13" /> Drag to pan · right-drag to tilt · scroll to zoom</div>
         <div class="stage-status">
-          <span class="mono">{{ status.level }}</span>
+          <span class="mono">{{ status.level }} · LOD {{ status.lod }}</span>
           <span class="mono">Z {{ status.zoom.toFixed(1) }}</span>
           <span class="mono">{{ status.buildings.toLocaleString('en') }} buildings</span>
           <span class="mono">{{ status.pois.toLocaleString('en') }} POIs</span>

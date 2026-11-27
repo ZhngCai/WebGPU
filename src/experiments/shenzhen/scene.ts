@@ -8,7 +8,7 @@ import { MapCamera } from './camera'
 import { loadAdmin, loadManifest, loadOverview, loadTerrain, loadTile, Terrain, districtRings, decodeRings } from './data'
 import {
   buildBuildings, buildBuildingOutline, buildCircleOutline, buildClusters, buildGreen, buildLines,
-  buildPois, buildRoads, buildTerrainMesh, buildWater,
+  buildPois, buildRoads, buildTerrainMesh, buildTrees, buildWater,
 } from './geometry'
 import type { MeshData } from './geometry'
 import { project, tileOrigin, unproject } from './projection'
@@ -26,6 +26,7 @@ import lineShader from './shaders/line.wgsl?raw'
 import poiShader from './shaders/poi.wgsl?raw'
 import skyShader from './shaders/sky.wgsl?raw'
 import heatShader from './shaders/heat.wgsl?raw'
+import treeShader from './shaders/tree.wgsl?raw'
 import screen from '../../gpu/screen.wgsl?raw'
 
 interface GpuMesh {
@@ -45,6 +46,7 @@ interface TileEntry {
   green: GpuMesh
   lines: GpuMesh
   pois: GpuMesh
+  trees: GpuMesh
   poiCount: number
 }
 
@@ -66,6 +68,72 @@ const CLASS_LABEL: Record<string, string> = {
   tertiary: 'Tertiary road', residential: 'Residential road', service: 'Service road',
   pedestrian: 'Pedestrian way', footway: 'Footway', path: 'Path', cycleway: 'Cycleway',
   steps: 'Steps', track: 'Track', unclassified: 'Unclassified road', minor: 'Minor road',
+}
+
+
+function createFacadeAtlas(gpu: WebGPUContext) {
+  const canvas = document.createElement('canvas')
+  canvas.width = 512
+  canvas.height = 128
+  const context = canvas.getContext('2d')
+  if (!context) throw new Error('Could not create the procedural facade atlas.')
+  const tiles = [
+    { base: '#7c9aab', line: '#b7d7e3', horizontal: 18, vertical: 12 },
+    { base: '#8b8b84', line: '#c0bdb2', horizontal: 9, vertical: 26 },
+    { base: '#7b4b3e', line: '#a06a55', horizontal: 8, vertical: 22 },
+    { base: '#a49a87', line: '#d1c4ab', horizontal: 16, vertical: 10 },
+  ]
+  tiles.forEach((tile, index) => {
+    const x = index * 128
+    context.fillStyle = tile.base
+    context.fillRect(x, 0, 128, 128)
+    context.strokeStyle = tile.line
+    context.lineWidth = 1.4
+    for (let y = 0; y <= 128; y += tile.horizontal) {
+      context.beginPath(); context.moveTo(x, y); context.lineTo(x + 128, y); context.stroke()
+    }
+    for (let gx = 0; gx <= 128; gx += tile.vertical) {
+      context.beginPath(); context.moveTo(x + gx, 0); context.lineTo(x + gx, 128); context.stroke()
+    }
+  })
+  const source = context.getImageData(0, 0, 512, 128).data
+  const levels: { data: Uint8Array; width: number; height: number }[] = []
+  let data = new Uint8Array(source)
+  let width = 512
+  let height = 128
+  for (let level = 0; level < 4; level++) {
+    levels.push({ data, width, height })
+    if (level === 3) break
+    const nextWidth = Math.max(1, width >> 1)
+    const nextHeight = Math.max(1, height >> 1)
+    const next = new Uint8Array(nextWidth * nextHeight * 4)
+    for (let y = 0; y < nextHeight; y++) {
+      for (let x = 0; x < nextWidth; x++) {
+        for (let channel = 0; channel < 4; channel++) {
+          const offset = (y * 2 * width + x * 2) * 4 + channel
+          next[(y * nextWidth + x) * 4 + channel] = Math.round((data[offset] + data[offset + 4] + data[offset + width * 4] + data[offset + width * 4 + 4]) / 4)
+        }
+      }
+    }
+    data = next
+    width = nextWidth
+    height = nextHeight
+  }
+  const texture = gpu.resources.own(gpu.device.createTexture({
+    label: 'Procedural facade base-color atlas', size: [512, 128], format: 'rgba8unorm',
+    mipLevelCount: levels.length, usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+  }))
+  levels.forEach((level, index) => gpu.device.queue.writeTexture(
+    { texture, mipLevel: index },
+    level.data as Uint8Array<ArrayBuffer>,
+    { bytesPerRow: level.width * 4, rowsPerImage: level.height },
+    { width: level.width, height: level.height },
+  ))
+  const sampler = gpu.device.createSampler({
+    magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat',
+    maxAnisotropy: Math.min(4, (gpu.device.limits as unknown as { maxSamplerAnisotropy?: number }).maxSamplerAnisotropy ?? 1),
+  })
+  return { texture, sampler, view: texture.createView() }
 }
 
 function uploadMesh(gpu: WebGPUContext, label: string, mesh: MeshData): GpuMesh {
@@ -170,9 +238,21 @@ export async function createShenzhenScene(
     entries: [{ binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } }],
   })
   const pipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [sceneLayout] })
+  const facadeLayout = device.createBindGroupLayout({
+    entries: [
+      { binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+      { binding: 1, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
+    ],
+  })
+  const buildingPipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [sceneLayout, facadeLayout] })
   const sceneGroup = device.createBindGroup({ layout: sceneLayout, entries: [{ binding: 0, resource: { buffer: uniform } }] })
+  const facadeAtlas = createFacadeAtlas(gpu)
+  const facadeGroup = device.createBindGroup({
+    layout: facadeLayout,
+    entries: [{ binding: 0, resource: facadeAtlas.view }, { binding: 1, resource: facadeAtlas.sampler }],
+  })
 
-  const [skyModule, terrainModule, buildingModule, roadModule, flatModule, lineModule, poiModule, heatModule] = await Promise.all([
+  const [skyModule, terrainModule, buildingModule, roadModule, flatModule, lineModule, poiModule, heatModule, treeModule] = await Promise.all([
     compileWGSL(device, 'Shenzhen sky', `${screen}\n${common}\n${skyShader}`),
     compileWGSL(device, 'Shenzhen terrain', `${common}\n${terrainShader}`),
     compileWGSL(device, 'Shenzhen buildings', `${common}\n${buildingShader}`),
@@ -181,6 +261,7 @@ export async function createShenzhenScene(
     compileWGSL(device, 'Shenzhen boundaries', `${common}\n${lineShader}`),
     compileWGSL(device, 'Shenzhen POI markers', `${common}\n${poiShader}`),
     compileWGSL(device, 'Shenzhen POI density heat', `${common}\n${heatShader}`),
+    compileWGSL(device, 'Shenzhen instanced trees', `${common}\n${treeShader}`),
   ])
   signal.throwIfAborted()
 
@@ -190,9 +271,10 @@ export async function createShenzhenScene(
     arrayStride: 24, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }, { shaderLocation: 1, offset: 12, format: 'float32x3' }],
   }
   const buildingLayout: GPUVertexBufferLayout = {
-    arrayStride: 32, attributes: [
+    arrayStride: 48, attributes: [
       { shaderLocation: 0, offset: 0, format: 'float32x3' }, { shaderLocation: 1, offset: 12, format: 'float32x3' },
       { shaderLocation: 2, offset: 24, format: 'float32' }, { shaderLocation: 3, offset: 28, format: 'float32' },
+      { shaderLocation: 4, offset: 32, format: 'float32' }, { shaderLocation: 5, offset: 36, format: 'float32x3' },
     ],
   }
   const roadLayout: GPUVertexBufferLayout = {
@@ -216,8 +298,14 @@ export async function createShenzhenScene(
       { shaderLocation: 0, offset: 0, format: 'float32x4' }, { shaderLocation: 1, offset: 16, format: 'float32' },
     ],
   }
+  const treeLayout: GPUVertexBufferLayout = {
+    arrayStride: 20, stepMode: 'instance', attributes: [
+      { shaderLocation: 0, offset: 0, format: 'float32x3' }, { shaderLocation: 1, offset: 12, format: 'float32' },
+      { shaderLocation: 2, offset: 16, format: 'float32' },
+    ],
+  }
   const opaqueDepth = { format: depthFormat, depthWriteEnabled: true, depthCompare: 'less' } as const
-  const [skyPipeline, terrainPipeline, buildingPipeline, roadPipeline, flatPipeline, linePipeline, poiPipeline, heatPipeline] = await Promise.all([
+  const [skyPipeline, terrainPipeline, buildingPipeline, roadPipeline, flatPipeline, linePipeline, poiPipeline, heatPipeline, treePipeline] = await Promise.all([
     device.createRenderPipelineAsync({
       label: 'Shenzhen sky', layout: pipelineLayout, vertex: { module: skyModule, entryPoint: 'fullscreen' },
       fragment: { module: skyModule, entryPoint: 'skyFragment', targets: [{ format }] },
@@ -229,7 +317,7 @@ export async function createShenzhenScene(
       primitive: { cullMode: 'none' }, depthStencil: opaqueDepth,
     }),
     device.createRenderPipelineAsync({
-      label: 'Shenzhen buildings', layout: pipelineLayout, vertex: { module: buildingModule, entryPoint: 'buildingVertex', buffers: [buildingLayout] },
+      label: 'Shenzhen buildings', layout: buildingPipelineLayout, vertex: { module: buildingModule, entryPoint: 'buildingVertex', buffers: [buildingLayout] },
       fragment: { module: buildingModule, entryPoint: 'buildingFragment', targets: [{ format }] },
       primitive: { cullMode: 'none' }, depthStencil: opaqueDepth,
     }),
@@ -256,6 +344,12 @@ export async function createShenzhenScene(
       depthStencil: { format: depthFormat, depthWriteEnabled: false, depthCompare: 'always' },
     }),
     device.createRenderPipelineAsync({
+      label: 'Shenzhen instanced trees', layout: pipelineLayout, vertex: { module: treeModule, entryPoint: 'treeVertex', buffers: [treeLayout] },
+      fragment: { module: treeModule, entryPoint: 'treeFragment', targets: [{ format, blend }] },
+      primitive: { topology: 'triangle-list' },
+      depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: 'less' },
+    }),
+    device.createRenderPipelineAsync({
       label: 'Shenzhen POI density heat', layout: pipelineLayout, vertex: { module: heatModule, entryPoint: 'heatVertex', buffers: [poiLayout] },
       fragment: { module: heatModule, entryPoint: 'heatFragment', targets: [{ format, blend: { color: { srcFactor: 'one', dstFactor: 'one' }, alpha: { srcFactor: 'one', dstFactor: 'one' } } }] },
       primitive: { topology: 'triangle-list' },
@@ -276,6 +370,7 @@ export async function createShenzhenScene(
     overview.green.map(([kind, name, rings]) => [kind, '', -1, rings]), [0, 0], terrain, 1,
   ))
   const overviewClusters = uploadMesh(gpu, 'City overview POI clusters', buildClusters(overview.clusters, terrain, CATEGORY_INDEX))
+  const overviewTrees = uploadMesh(gpu, 'City overview trees', buildTrees(overview.green.map(([kind, name, rings]) => [kind, '', -1, rings]), [0, 0], terrain, 1))
 
   const boundaryRings = [
     ...admin.districts.flatMap(district => district.rings),
@@ -385,7 +480,7 @@ export async function createShenzhenScene(
   }
 
   function focusEntry(entry: SearchEntry) {
-    const distance = entry.type === 'district' ? 11000 : entry.type === 'place' ? 2600 : entry.type === 'road' ? 1300 : 520
+    const distance = entry.type === 'district' ? 11000 : entry.type === 'place' ? 2600 : entry.type === 'road' ? 3000 : 280
     camera.focus(entry.x, entry.z, distance)
     selection = selectionForEntry(entry)
     selectedDistrict = admin.districts.find(item => item.name === entry.name)
@@ -511,11 +606,13 @@ export async function createShenzhenScene(
               { label: 'Minimum height', value: `${(building[1] / 10).toFixed(1)} m` },
               { label: 'Footprint area', value: `${area.toFixed(0)} m²` },
               { label: 'Height source', value: 'OpenMapTiles render_height derived from OSM height/levels; may be estimated.' },
+              { label: 'Material source', value: 'Procedural estimate — the vector-tile building schema has no facade material tags.' },
               { label: 'Building name', value: 'Not present in the vector-tile building schema' },
               { label: 'Tile', value: `${tile.info.z}/${tile.info.x}/${tile.info.y}` },
             ],
             source: 'OpenStreetMap building footprint via OpenFreeMap vector tiles (ODbL)',
-            note: 'OSM building coverage is incomplete; this is a mapped footprint, not a complete cadastral record.',
+            note: 'OSM building coverage is incomplete; this is a mapped footprint, not a complete cadastral record. Facade materials are procedural estimates because the tile schema has no material tags.',
+            coordinates: unproject(ground[0], ground[1]),
           }
           selectedBuilding = { tile, rings, height, minHeight: building[1] / 10, area }
           selectedPoi = selectedRoad = selectedDistrict = undefined
@@ -655,6 +752,7 @@ export async function createShenzhenScene(
         green: uploadMesh(gpu, `${key} green`, buildGreen(data.g, origin, terrain)),
         lines: uploadMesh(gpu, `${key} street boundaries`, buildLines(data.l, origin, terrain)),
         pois: uploadMesh(gpu, `${key} POIs`, buildPois(data.p, origin, terrain)),
+        trees: uploadMesh(gpu, `${key} trees`, buildTrees(data.g, origin, terrain)),
         poiCount: data.p.length,
       }
       tiles.set(key, entry)
@@ -674,6 +772,7 @@ export async function createShenzhenScene(
     releaseMesh(gpu, tile.green)
     releaseMesh(gpu, tile.lines)
     releaseMesh(gpu, tile.pois)
+    releaseMesh(gpu, tile.trees)
   }
 
   function visibleCounts() {
@@ -694,6 +793,7 @@ export async function createShenzhenScene(
     const counts = visibleCounts()
     return {
       level: camera.level,
+      lod: camera.lod,
       zoom: camera.zoom,
       buildings: counts.buildings,
       pois: counts.pois,
@@ -839,6 +939,18 @@ export async function createShenzhenScene(
     focusDistrict,
     resetView: () => { camera.reset(); clearSelection() },
     setMode: mode => camera.setMode(mode),
+    zoomBy: factor => camera.zoomBy(factor),
+    zoomAt: (factor, x, y) => camera.zoomAt(factor, x, y),
+    focusSelection: () => {
+      if (!selection) return
+      if (selection.kind === 'district') { focusDistrict(selection.title); return }
+      if (selection.kind === 'zone') { focusDistrict(selection.title); return }
+      const coords = selection.coordinates
+      if (!coords) return
+      const [x, z] = project(coords[0], coords[1])
+      const distance = selection.kind === 'building' ? 420 : selection.kind === 'poi' ? 260 : 2600
+      camera.focus(x, z, distance, selection.kind === 'building' ? .24 : .55)
+    },
     selectAt,
     selectLabel: label => { if (label.entry) focusEntry(label.entry) },
     clearSelection,
@@ -871,6 +983,11 @@ export async function createShenzhenScene(
         pass.draw(6, overviewClusters.count)
       }
 
+      if (settings.green) {
+        pass.setPipeline(treePipeline)
+        if (useOverview) drawMesh(pass, overviewTrees)
+        else for (const tile of tiles.values()) drawMesh(pass, tile.trees)
+      }
       if (settings.water) {
         pass.setPipeline(flatPipeline)
         if (waterDetail) for (const tile of tiles.values()) drawMesh(pass, tile.water)
@@ -888,6 +1005,7 @@ export async function createShenzhenScene(
       }
       if (settings.buildings) {
         pass.setPipeline(buildingPipeline)
+        pass.setBindGroup(1, facadeGroup)
         if (useOverview) drawMesh(pass, overviewBuildings)
         else {
           const low = camera.distance > 3000

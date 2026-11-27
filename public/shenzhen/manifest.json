@@ -18394,6 +18394,8 @@
     "subdistricts": "Only OSM admin_level=8 boundary lines are bundled; subdistrict polygons are unavailable.",
     "dapeng": "Dapeng New District is a functional zone. Its OSM boundary is bundled after clipping to the DataV Shenzhen land boundary; the DataV administrative file still groups it under Longgang.",
     "heights": "Building heights are OpenMapTiles render_height values derived from OSM height/levels; the tile schema does not expose whether each value was estimated.",
-    "buildingCount": "OSM building coverage in Shenzhen is incomplete; only mapped footprints are shown."
+    "buildingCount": "OSM building coverage in Shenzhen is incomplete; only mapped footprints are shown.",
+    "materials": "No BIM, textured 3D model or facade material tags are available. Facade materials, window patterns and the base-color texture atlas are procedural approximations, not surveyed textures.",
+    "trees": "Tree instances are placed procedurally inside mapped parks and green polygons; they are not surveyed tree locations."
   }
 }

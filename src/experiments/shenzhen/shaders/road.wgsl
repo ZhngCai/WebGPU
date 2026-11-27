@@ -16,7 +16,7 @@ struct RoadOut {
 @vertex
 fn roadVertex(input: RoadIn) -> RoadOut {
   let eyeDistance = length(scene.eye.xyz - input.position);
-  let boost = clamp(14000.0 / max(900.0, eyeDistance), 1.0, 4.8);
+  let boost = mix(1.0, 3.2, smoothstep(1800.0, 12000.0, eyeDistance));
   let normal = normalize(vec3f(input.normal.x, 0.0, input.normal.y));
   var p = input.position + normal * input.side * input.width * boost * 0.5;
   p.y += 0.02;

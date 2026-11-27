@@ -22,6 +22,34 @@ function addTriangle(out: number[], a: [number, number, number], b: [number, num
   for (const point of [a, b, c]) out.push(point[0], point[1], point[2], normal[0], normal[1], normal[2], height, flags)
 }
 
+const MATERIALS: [number, [number, number, number]][] = [
+  [0, [.42, .66, .82]],
+  [1, [.16, .27, .38]],
+  [2, [.54, .59, .65]],
+  [3, [.56, .55, .52]],
+  [4, [.52, .29, .23]],
+  [5, [.64, .60, .53]],
+  [6, [.72, .71, .68]],
+  [7, [.34, .38, .42]],
+]
+
+function materialFor(height: number, x: number, z: number) {
+  const hash = Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1
+  let material = 6
+  if (height > 120) material = hash < .72 ? 0 : 1
+  else if (height > 70) material = hash < .55 ? 2 : 0
+  else if (height > 30) material = hash < .62 ? 3 : 6
+  else if (height > 12) material = hash < .48 ? 4 : 3
+  else material = hash < .40 ? 5 : 6
+  return MATERIALS[material]
+}
+
+function addBuildingTriangle(out: number[], a: [number, number, number], b: [number, number, number], c: [number, number, number], normal: [number, number, number], height: number, flags: number, material: number, tint: [number, number, number]) {
+  for (const point of [a, b, c]) {
+    out.push(point[0], point[1], point[2], normal[0], normal[1], normal[2], height, flags, material, tint[0], tint[1], tint[2])
+  }
+}
+
 function triangulate(rings: [number, number][][]) {
   const flat: number[] = []
   const holes: number[] = []
@@ -58,6 +86,7 @@ export function buildBuildings(
     const outer = rings[0]
     const height = rawHeight / 10
     const minHeight = rawMin / 10
+    const [material, tint] = materialFor(height, origin[0] + outer[0][0], origin[1] + outer[0][1])
     let base = Infinity
     for (const [x, z] of outer) base = Math.min(base, terrain.heightAt(origin[0] + x, origin[1] + z))
     if (!Number.isFinite(base)) base = 0
@@ -77,8 +106,8 @@ export function buildBuildings(
       const az = origin[1] + z1
       const bx = origin[0] + x2
       const bz = origin[1] + z2
-      addTriangle(out, [ax, bottom, az], [ax, top, az], [bx, top, bz], [nx, 0, nz], height, flags)
-      addTriangle(out, [ax, bottom, az], [bx, top, bz], [bx, bottom, bz], [nx, 0, nz], height, flags)
+      addBuildingTriangle(out, [ax, bottom, az], [ax, top, az], [bx, top, bz], [nx, 0, nz], height, flags, material, tint)
+      addBuildingTriangle(out, [ax, bottom, az], [bx, top, bz], [bx, bottom, bz], [nx, 0, nz], height, flags, material, tint)
     }
     const roof = rings.map(ring => ring.map(([x, z]) => [origin[0] + x, origin[1] + z] as [number, number]))
     const indices = triangulate(roof)
@@ -86,11 +115,11 @@ export function buildBuildings(
       const points: [number, number, number][] = []
       for (const ring of roof) for (const [x, z] of ring) points.push([x, top, z])
       for (let i = 0; i < indices.length; i += 3) {
-        addTriangle(out, points[indices[i]], points[indices[i + 1]], points[indices[i + 2]], [0, 1, 0], height, flags)
+        addBuildingTriangle(out, points[indices[i]], points[indices[i + 1]], points[indices[i + 2]], [0, 1, 0], height, flags, material, tint)
       }
     }
   }
-  return { vertices: Float32Array.from(out), count: out.length / 8 }
+  return { vertices: Float32Array.from(out), count: out.length / 12 }
 }
 
 export function buildRoads(
@@ -175,6 +204,56 @@ export function buildWater(
     addPolygon(out, rings, .22, [0, 1, 0], kind)
   }
   return { vertices: Float32Array.from(out), count: out.length / 8 }
+}
+
+export function buildTrees(
+  list: [string, string, number, number[]][],
+  origin: [number, number],
+  terrain: Terrain,
+  scale = .1,
+) {
+  const out: number[] = []
+  let total = 0
+  for (const [, , , encoded] of list) {
+    if (total >= 90) break
+    const rings = decodeRings(encoded, scale).map(ring => ring.map(([x, z]) => [origin[0] + x, origin[1] + z] as [number, number]))
+    if (!rings.length) continue
+    const outer = rings[0]
+    const xs = outer.map(point => point[0])
+    const zs = outer.map(point => point[1])
+    const minX = Math.min(...xs), maxX = Math.max(...xs), minZ = Math.min(...zs), maxZ = Math.max(...zs)
+    const step = Math.max(22, Math.sqrt((maxX - minX) * (maxZ - minZ) / 45))
+    for (let x = minX + step * .5; x < maxX && total < 90; x += step) {
+      for (let z = minZ + step * .5; z < maxZ && total < 90; z += step) {
+        if (!pointInPolygon(x, z, rings)) continue
+        const hash = Math.abs(Math.sin(x * .37 + z * .61) * 43758.5453) % 1
+        out.push(x, terrain.heightAt(x, z) + 1, z, 5 + hash * 5, Math.floor(hash * 3))
+        total++
+      }
+    }
+  }
+  return { vertices: Float32Array.from(out), count: total }
+}
+
+function pointInPolygon(x: number, z: number, rings: [number, number][][]) {
+  let inside = false
+  const ring = rings[0]
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, zi] = ring[i]
+    const [xj, zj] = ring[j]
+    if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) inside = !inside
+  }
+  if (!inside) return false
+  for (const hole of rings.slice(1)) {
+    let inHole = false
+    for (let i = 0, j = hole.length - 1; i < hole.length; j = i++) {
+      const [xi, zi] = hole[i]
+      const [xj, zj] = hole[j]
+      if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) inHole = !inHole
+    }
+    if (inHole) return false
+  }
+  return true
 }
 
 export function buildLines(

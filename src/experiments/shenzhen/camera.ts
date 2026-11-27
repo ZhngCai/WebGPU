@@ -57,6 +57,22 @@ export class MapCamera {
     this.#goal = null
   }
 
+  zoomBy(factor: number) {
+    this.#goal = null
+    this.distance = Math.max(MIN_DISTANCE, Math.min(MAX_DISTANCE, this.distance * factor))
+  }
+
+  zoomAt(factor: number, x: number, y: number) {
+    const before = this.groundPoint(x, y)
+    const old = this.distance
+    this.zoomBy(factor)
+    if (before) {
+      const keep = Math.max(0, 1 - this.distance / old) * .82
+      this.target[0] += (before[0] - this.target[0]) * keep
+      this.target[1] += (before[1] - this.target[1]) * keep
+    }
+  }
+
   update(frame: SceneFrame, heightAt: (x: number, z: number) => number) {
     const pointer = frame.pointer
     this.width = frame.width
@@ -74,8 +90,14 @@ export class MapCamera {
       }
     }
     if (pointer.wheel) {
-      this.#goal = null
-      this.distance = Math.max(MIN_DISTANCE, Math.min(MAX_DISTANCE, this.distance * Math.exp(pointer.wheel * .0017)))
+      const before = this.groundPoint(pointer.x, pointer.y)
+      const old = this.distance
+      this.zoomBy(Math.exp(pointer.wheel * .0017))
+      if (before) {
+        const keep = Math.max(0, 1 - this.distance / old) * .82
+        this.target[0] += (before[0] - this.target[0]) * keep
+        this.target[1] += (before[1] - this.target[1]) * keep
+      }
     }
     if (this.#goal && frame.dt > 0) {
       const ease = 1 - Math.exp(-frame.dt * 5.2)
@@ -99,6 +121,8 @@ export class MapCamera {
     } else {
       const flat = Math.cos(this.pitch) * this.distance
       vec3.set(this.eye, center[0] + Math.sin(this.yaw) * flat, center[1] + Math.sin(this.pitch) * this.distance, center[2] + Math.cos(this.yaw) * flat)
+      const floor = heightAt(this.eye[0], this.eye[2]) + 3
+      if (this.eye[1] < floor) this.eye[1] = floor
       mat4.lookAt(this.vp, this.eye, center, vec3.fromValues(0, 1, 0))
       mat4.perspectiveZO(this.inverse, FOV, this.width / this.height, 1, 120000)
       mat4.multiply(this.vp, this.inverse, this.vp)
@@ -106,11 +130,21 @@ export class MapCamera {
     mat4.invert(this.inverse, this.vp)
   }
 
-  get level(): 'City' | 'District' | 'Street' | 'Shop' {
-    if (this.distance > 15000) return 'City'
-    if (this.distance > 4500) return 'District'
-    if (this.distance > 900) return 'Street'
+  get level(): 'City' | 'District' | 'Street' | 'Building' | 'Close-up' | 'Shop' {
+    if (this.distance > 20000) return 'City'
+    if (this.distance > 7000) return 'District'
+    if (this.distance > 2200) return 'Street'
+    if (this.distance > 800) return 'Building'
+    if (this.distance > 320) return 'Close-up'
     return 'Shop'
+  }
+
+  get lod() {
+    if (this.distance > 20000) return 0
+    if (this.distance > 7000) return 1
+    if (this.distance > 2200) return 2
+    if (this.distance > 800) return 3
+    return 4
   }
 
   get zoom() {
