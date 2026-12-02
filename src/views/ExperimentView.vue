@@ -9,7 +9,7 @@ import GpuNotice from '../components/GpuNotice.vue'
 import { useGpuScene } from '../composables/useGpuScene'
 import type { ExperimentEntry, Settings } from '../experiments/catalog'
 
-const props = defineProps<{ entry: ExperimentEntry }>()
+const props = defineProps<{ entry: Extract<ExperimentEntry, { load: unknown }> }>()
 const { t, te } = useI18n()
 const router = useRouter()
 const stage = useTemplateRef<HTMLElement>('stage')

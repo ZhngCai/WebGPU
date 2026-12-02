@@ -18,7 +18,7 @@ const en = {
     tagline: 'An interactive graphics laboratory', intro: 'Real-time Graphics / GPU Computing / Interactive Experiences',
     enter: 'Enter the Lab', behind: 'Behind the graphics', fieldStudy: 'FIELD STUDY / 00', live: 'LIVE ON WEBGPU',
     fig: 'FIG 00. ORBITAL FIELD', move: 'MOVE TO INTERACT', lab: 'THE LAB', index: 'EXPERIMENT INDEX',
-    realtime: 'REAL TIME ON DEVICE', advancedEyebrow: '06–10 / Advanced studies', advancedTitle: 'From molecules to galaxies.',
+    realtime: 'REAL TIME ON DEVICE', advancedEyebrow: '06–11 / Advanced studies', advancedTitle: 'From molecules to galaxies.',
     viewAll: 'View all studies',
   },
   catalog: { eyebrow: 'Experiment index', title: 'Experiments.', intro: 'Hands-on studies in simulation, materials, light, and procedural worlds.', studies: 'STUDIES', native: 'NATIVE WEBGPU / WGSL' },
@@ -81,7 +81,7 @@ const zh = {
     tagline: '交互式图形实验室', intro: '实时图形 / GPU 计算 / 交互体验',
     enter: '进入实验室', behind: '图形技术', fieldStudy: '现场研究 / 00', live: 'WEBGPU 实时运行',
     fig: '图 00. 轨道粒子场', move: '移动鼠标交互', lab: '实验室', index: '实验索引',
-    realtime: '设备端实时渲染', advancedEyebrow: '06–10 / 进阶研究', advancedTitle: '从分子到星系。',
+    realtime: '设备端实时渲染', advancedEyebrow: '06–11 / 进阶研究', advancedTitle: '从分子到星系。',
     viewAll: '查看全部研究',
   },
   catalog: { eyebrow: '实验索引', title: '实验。', intro: '关于模拟、材质、光照和程序化世界的动手研究。', studies: '项研究', native: '原生 WEBGPU / WGSL' },
@@ -191,6 +191,10 @@ const zh = {
       title: '深圳城市数字孪生', category: '地理空间系统',
       description: '通过真实 OSM 道路、建筑和 POI，DataV 行政区边界和真实 DEM，探索深圳。',
       gesture: '拖动平移 · 右键倾斜 · 滚轮缩放 · 点击查看',
+    },
+    kexing: {
+      title: '科兴科学园', category: '建筑数字孪生',
+      description: '查看深圳科兴科学园公开测绘轮廓，并在独立演示楼层体验室内漫游。',
     },
   },
 }

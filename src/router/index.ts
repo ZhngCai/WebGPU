@@ -10,9 +10,7 @@ export const router = createRouter({
     ...experiments.map(entry => ({
       path: `/experiments/${entry.id}`,
       name: entry.id,
-      component: entry.customView
-        ? () => import('../views/ShenzhenView.vue')
-        : () => import('../views/ExperimentView.vue'),
+      component: entry.customView ?? (() => import('../views/ExperimentView.vue')),
       props: { entry },
       meta: { title: entry.title },
     })),

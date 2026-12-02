@@ -13,7 +13,6 @@ export const shenzhen: ExperimentEntry = {
   gesture: 'Drag to pan · Right-drag to tilt · Scroll to zoom · Click to inspect',
   orbit: true,
   advanced: true,
-  customView: true,
+  customView: () => import('../../views/ShenzhenView.vue'),
   controls: [],
-  load: () => import('./index'),
 }

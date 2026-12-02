@@ -4,6 +4,7 @@ import type { GpuScene } from '../gpu/scene'
 import type { WebGPUContext } from '../gpu/WebGPUContext'
 import { blackHole } from './black-hole/entry'
 import { galaxy } from './galaxy/entry'
+import { kexing } from './kexing/entry'
 import { molecular } from './molecular/entry'
 import { rayTracing } from './ray-tracing/entry'
 import { shenzhen } from './shenzhen/entry'
@@ -22,7 +23,7 @@ export type Control = {
 export type Settings = Record<string, number>
 export type ExperimentFactory = (gpu: WebGPUContext, settings: Settings) => Promise<GpuScene>
 
-export interface ExperimentEntry {
+interface ExperimentMetadata {
   id: string
   number: string
   title: string
@@ -34,7 +35,6 @@ export interface ExperimentEntry {
   orbit?: boolean
   actionLabel?: string
   advanced?: boolean
-  customView?: boolean
   inspectable?: boolean
   note?: string
   presets?: { name: string; values: Settings }[]
@@ -45,8 +45,12 @@ export interface ExperimentEntry {
     randomize(values: Settings): void
   }
   controls: Control[]
-  load(): Promise<{ default: ExperimentFactory }>
 }
+
+export type ExperimentEntry = ExperimentMetadata & (
+  { customView?: undefined; load(): Promise<{ default: ExperimentFactory }> }
+  | { customView(): Promise<{ default: Component }> }
+)
 
 export const shaderPresets = ['Spectral Noise', 'Contour Bands', 'Iridescent Alloy']
 export const lightingMaterials = ['Studio mix', 'Polished metal', 'Refractive glass', 'Frosted ceramic']
@@ -149,6 +153,7 @@ export const experiments: ExperimentEntry[] = [
   rayTracing,
   galaxy,
   shenzhen,
+  kexing,
 ]
 
 export const experimentRange = `${experiments[0].number}–${experiments[experiments.length - 1].number}`
