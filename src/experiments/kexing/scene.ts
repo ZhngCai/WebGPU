@@ -7,8 +7,11 @@ import { createCamera } from './camera'
 import type { CameraInput } from './camera'
 import { inRing } from './data'
 import type { Axis, Position } from './data'
-import { material, Mesh, pickVolume, vertexFloats } from './mesh'
+import { material, Mesh, pickVolume, rectangle, vertexFloats } from './mesh'
 import type { Layer, World } from './mesh'
+import { pickModel } from './modelPicking'
+import { createModelRenderer } from './modelRenderer'
+import type { TextureState } from './modelRenderer'
 import shaderCode from './scene.wgsl?raw'
 
 const axisIndex = { x: 0, y: 1, z: 2 }
@@ -23,6 +26,10 @@ export interface ViewerSettings extends CameraInput {
   shell: boolean
   structure: boolean
   furniture: boolean
+  sourceMaterials: boolean
+  sourceFurniture: boolean
+  schematicFacade: boolean
+  demoLighting: boolean
   hiddenParts: ReadonlySet<string>
 }
 
@@ -31,6 +38,8 @@ export interface ViewStatus {
   position: Position
   space: string
   bearing: number
+  pitch: number
+  camera: Position
   labels: { id: string; x: number; y: number }[]
 }
 
@@ -42,6 +51,7 @@ interface Callbacks {
   api(next: ViewerApi): void
   select(id: string): void
   status(next: ViewStatus): void
+  textures(state: TextureState): void
 }
 
 export async function createKexingScene(gpu: WebGPUContext, options: ViewerSettings, callbacks: Callbacks): Promise<GpuScene> {
@@ -79,11 +89,11 @@ export async function createKexingScene(gpu: WebGPUContext, options: ViewerSetti
     primitive: { topology: 'triangle-list' },
   })
   const alphaBlend = { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' } as const
-  const [ground, structure, glass, imported, instances] = await Promise.all([
+  const [ground, structure, glass, instances, imported] = await Promise.all([
     makePipeline('ground'), makePipeline('structure'),
     makePipeline('structure', { color: alphaBlend, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } }),
-    makePipeline('structure', undefined, 'vs_model'),
     makePipeline('structure', undefined, 'vs_instances'),
+    createModelRenderer(gpu, layout, callbacks.textures),
   ])
   signal.throwIfAborted()
   const camera = createCamera(options.world)
@@ -93,7 +103,6 @@ export async function createKexingScene(gpu: WebGPUContext, options: ViewerSetti
     vertexCount: data.length / vertexFloats,
   }) : undefined
   const layers = new Map<Layer, ReturnType<typeof upload>>()
-  const imports = new Map<string, NonNullable<ReturnType<typeof upload>>>()
   const player = new Mesh()
   player.box([-.23, -.97, .23, .23], -1.55, -.36, material(0xdbe7a1, 7, .58, 0, .16))
   player.box([-.14, -.14, .14, .14], -.33, -.03, material(0xf1f7d5, 7, .7, 0, .22))
@@ -126,22 +135,24 @@ export async function createKexingScene(gpu: WebGPUContext, options: ViewerSetti
   function selectVolume() {
     release(highlight)
     highlight = undefined
-    const thing = world.volumes.find(item => item.id === selected)
-    if (!thing) return
     const mesh = new Mesh()
-    mesh.outline(thing.points, thing.top + .04, world.id === 'campus' ? 1.25 : .10, material(0xe9fba0, 0, .9, 0, .9))
+    const style = material(0xe9fba0, 0, .9, 0, .9)
+    const thing = world.volumes.find(item => item.id === selected)
+    if (thing) mesh.outline(thing.points, thing.top + .04, world.id === 'campus' ? 1.25 : .10, style)
+    else if (world.import && !options.hiddenParts.has(selected)) {
+      const [x, y, z] = world.import.translation
+      for (const chunk of world.import.chunks) {
+        const part = chunk.parts.find(item => item.id === selected)
+        if (!part || !options.sourceFurniture && part.type.startsWith('IfcFurniture')) continue
+        const [[west, , north], [east, top, south]] = part.bounds
+        mesh.outline(rectangle([west + x - .025, north + z - .025, east + x + .025, south + z + .025]), y + top + .04, .065, style)
+      }
+    }
     highlight = upload('selection outline', mesh.packed())
   }
 
   function setWorld(next: World) {
     if (world === next) return
-    const resident = new Set(next.import?.chunks.map(chunk => `${next.id}/${chunk.id}`))
-    for (const [key, batch] of imports) {
-      if (!resident.has(key)) {
-        release(batch)
-        imports.delete(key)
-      }
-    }
     world = next
     for (const layer of layers.values()) release(layer)
     layers.clear()
@@ -166,8 +177,12 @@ export async function createKexingScene(gpu: WebGPUContext, options: ViewerSetti
   return {
     frame(encoder, target, frame) {
       setWorld(options.world)
-      if (selected !== options.selected) {
-        selected = options.selected
+      imported.setModel(world.import, options.sourceMaterials)
+      const visibleSelection = options.hiddenParts.has(options.selected) ||
+        !options.sourceFurniture && world.import?.chunks.some(chunk =>
+          chunk.parts.some(part => part.id === options.selected && part.type.startsWith('IfcFurniture'))) ? '' : options.selected
+      if (selected !== visibleSelection) {
+        selected = visibleSelection
         selectVolume()
       }
       const view = camera.update(frame, options)
@@ -182,6 +197,8 @@ export async function createKexingScene(gpu: WebGPUContext, options: ViewerSetti
       uniformData.set(view.vp)
       uniformData.set(view.eye, 16)
       uniformData.set([night, section ? axisIndex[options.axis] + 1 : 0, cutAt(), Number(isDemo)], 20)
+      uniformData[27] = Number(options.demoLighting)
+      uniformData[31] = Number(options.schematicFacade)
       uniformData.set(view.walker, 24)
       if (world.import) uniformData.set(world.import.translation, 28)
       device.queue.writeBuffer(uniform, 0, uniformData)
@@ -234,26 +251,7 @@ export async function createKexingScene(gpu: WebGPUContext, options: ViewerSetti
         layers.delete('fine')
       }
       if (world.import) {
-        pass.setPipeline(imported)
-        for (const chunk of world.import.chunks) {
-          const key = `${world.id}/${chunk.id}`
-          const batch = imports.get(key) ?? upload(key, chunk.vertices)
-          if (!batch) continue
-          imports.set(key, batch)
-          pass.setVertexBuffer(0, batch.buffer)
-          if (!options.hiddenParts.size) pass.draw(batch.vertexCount)
-          else {
-            let start = 0, count = 0
-            for (const part of chunk.parts) {
-              if (options.hiddenParts.has(part.id)) {
-                if (count) pass.draw(count, 1, start)
-                start = part.first + part.count
-                count = 0
-              } else count += part.count
-            }
-            if (count) pass.draw(count, 1, start)
-          }
-        }
+        imported.draw(pass, { eye: [view.eye[0], view.eye[1], view.eye[2]], vp: view.vp }, options.hiddenParts, options.sourceFurniture)
         pass.setPipeline(structure)
       }
       if (!isCampus || options.shell || walking) draw(highlight)
@@ -276,14 +274,17 @@ export async function createKexingScene(gpu: WebGPUContext, options: ViewerSetti
           const front = pickVolume(world.volumes, ray.origin, ray.direction, () => true)
           return !front || front === label.id ? [{ id: label.id, x: (1 + sx) * 50, y: (1 - sy) * 50 }] : []
         }) ?? [] : []
-        callbacks.status({ lod, position: [x, y, z], space, bearing: view.bearing, labels })
+        callbacks.status({ lod, position: [x, y, z], space, bearing: view.bearing, pitch: view.pitch,
+          camera: [view.eye[0], view.eye[1], view.eye[2]], labels })
       }
     },
     pick(x, y) {
       if (!frameDrawn || world !== options.world || world.id === 'campus' && !options.shell) return
       const { origin, direction } = camera.ray(x, y)
       const end = cutAt()
-      const id = pickVolume(world.volumes, origin, direction,
+      const id = world.import ? pickModel(world.import, origin, direction, options.hiddenParts, options.sourceMaterials,
+        options.sourceFurniture, options.mode === 'section' ? { axis: axisIndex[options.axis], offset: end } : undefined)
+        : pickVolume(world.volumes, origin, direction,
         point => options.mode !== 'section' || point[axisIndex[options.axis]] <= end)
       if (id) callbacks.select(id)
     },

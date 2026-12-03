@@ -1,0 +1,83 @@
+{
+  "reviewed": "2026-12-03",
+  "sources": [
+    {
+      "id": "osm",
+      "title": { "zh": "OpenStreetMap · 南山园区", "en": "OpenStreetMap · Nanshan campus" },
+      "url": "https://www.openstreetmap.org/way/435010330",
+      "state": "used",
+      "format": "OSM / JSON",
+      "license": "ODbL 1.0",
+      "note": { "zh": "已使用用地、道路及 6 个具名轮廓。高度与楼层标签不是测量，地图不含竣工楼层、室内或实测材质。", "en": "Mapped land use, roads and six named outlines are in use. Height and level tags are not measurements. No as-built interiors or measured materials." }
+    },
+    {
+      "id": "operator",
+      "title": { "zh": "科兴服务 · 南山项目", "en": "Kexing Service · Nanshan project" },
+      "url": "https://www.kexingservice.com/Project/Detail/6939",
+      "state": "reference",
+      "format": "HTML",
+      "license": null,
+      "note": { "zh": "运营方列出 14 栋，以及一期/二期建筑高度 79/200 米、标准层层高 3.9/4.3 米。为分期招商参数，不对应指定楼栋或构件的现场测量。", "en": "The operator lists 14 buildings, phase heights of 79/200 m and typical storeys of 3.9/4.3 m. These are phase-level marketing figures, not tower or component measurements." }
+    },
+    {
+      "id": "government",
+      "title": { "zh": "深圳政府在线 · 重点园区", "en": "Shenzhen Government · Key parks" },
+      "url": "https://www.sz.gov.cn/szzt2010/yhyshj/zdyq/nsq/content/post_10879394.html",
+      "state": "reference",
+      "format": "HTML",
+      "license": null,
+      "note": { "zh": "2023-10-24 的南山区园区简介，仅作项目身份佐证，无可复用工程模型。", "en": "Nanshan's 2023-10-24 park profile confirms project identity; it provides no reusable engineering model." }
+    },
+    {
+      "id": "phase-design",
+      "title": { "zh": "金盘奖 · 科兴科学园二期", "en": "Kinpan Awards · Phase II" },
+      "url": "https://award.kinpan.com/webvotedetails/index/201411121038469558750ac9c5488f1",
+      "state": "reference",
+      "format": "HTML / images",
+      "license": null,
+      "note": { "zh": "设计案例和示意图不能证明当前竣工状态；未找到可复用的 BIM/CAD 及其许可。", "en": "The design entry and illustrations do not establish the current as-built condition. No reusable BIM/CAD or licence was found." }
+    },
+    {
+      "id": "jspa",
+      "title": { "zh": "JSPA Design · C4 局部改造", "en": "JSPA Design · C4 refurbishment" },
+      "url": "https://jspa.fr/shenzhen-yeahka-office",
+      "state": "reference",
+      "format": "HTML / images",
+      "license": null,
+      "note": { "zh": "设计方记录三层局部改造。公开可看不等于可重发，不将图片或局部报导用于推断其他楼层或当前室内。", "en": "The designer documents a three-floor refurbishment. Public viewing does not permit republication or inference about other floors or current interiors." }
+    },
+    {
+      "id": "archdaily",
+      "title": { "zh": "ArchDaily · C4 案例图", "en": "ArchDaily · C4 case study" },
+      "url": "https://www.archdaily.com/997426/shenzhen-yeahka-c4-office-design-jspa-design",
+      "state": "reference",
+      "format": "Photos / drawings",
+      "license": null,
+      "note": { "zh": "有标注版权的摄影与设计平剖图片，非竣工 IFC 或可再发布纹理；仅引用页面。", "en": "Credited photography and design plans/sections, not as-built IFC or redistributable textures. Linked only." }
+    },
+    {
+      "id": "sketchupbar",
+      "title": { "zh": "SketchUp 吧 · 同名模型帖子", "en": "SketchUp Bar · Matching title" },
+      "url": "https://www.sketchupbar.com/thread-387426-1-1.html",
+      "state": "manual",
+      "format": "Unconfirmed",
+      "license": null,
+      "note": { "zh": "仅检索到帖子摘要，页面请求返回 403。模型来源、内容和授权均未核实，未下载；须人工取得合法访问及使用许可。", "en": "Only an indexed listing was visible; the page request returned 403. No identity, content or licence verified and no download made. Authorized access and rights require manual review." }
+    },
+    {
+      "id": "qianhai",
+      "title": { "zh": "前海科兴科学园 · 同名排除", "en": "Qianhai Kexing Science Park · Rejected" },
+      "url": "https://qh.sz.gov.cn/sygnan/qhzx/dtzx/content/post_11723747.html",
+      "state": "rejected",
+      "format": "HTML",
+      "license": null,
+      "note": { "zh": "是另一个园区，不能替代南山区科苑路项目。", "en": "A different campus; not a substitute for the Nanshan Keyuan Road site." }
+    }
+  ],
+  "channels": ["Sketchfab", "BIMobject", "Autodesk", "GrabCAD", "buildingSMART / public IFC repositories", "SketchUp", "公开测绘与三维地理资料 / public geospatial and survey sources"],
+  "missing": [
+    { "zh": "逐栋授权竣工 RVT/IFC 或带尺寸的复核图纸", "en": "Authorized per-building as-built RVT/IFC or checked dimensioned drawings" },
+    { "zh": "现状测量、控制点及可配准的授权点云", "en": "Current measurements, control points and authorized registrable scans" },
+    { "zh": "可发布的分层室内、通行资料及真实材质/纹理", "en": "Publishable floor layouts, access data and actual material/texture sources" }
+  ]
+}

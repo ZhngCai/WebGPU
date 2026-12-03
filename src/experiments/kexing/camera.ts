@@ -178,7 +178,8 @@ export function createCamera(initialWorld: World) {
     mat4.invert(inverse, vp)
     const range = walking ? (mode === 'fly' ? Math.max(3, walker[1] - world.floor) : 4) : vec3.distance(eye, target)
     const bearing = Math.atan2(viewTarget[0] - eye[0], eye[2] - viewTarget[2]) * 180 / Math.PI
-    return { eye, vp, range, walker, bearing }
+    const tilt = Math.atan2(viewTarget[1] - eye[1], Math.hypot(viewTarget[0] - eye[0], viewTarget[2] - eye[2])) * 180 / Math.PI
+    return { eye, vp, range, walker, bearing, pitch: tilt }
   }
 
   function ray(x: number, y: number) {

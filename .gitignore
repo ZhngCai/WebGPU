@@ -4,3 +4,5 @@ playwright-report/
 test-results/
 .DS_Store.venv-shenzhen/
 scripts/shenzhen/__pycache__/
+scripts/kexing/__pycache__/
+tests/__pycache__/

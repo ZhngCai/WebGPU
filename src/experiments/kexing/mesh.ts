@@ -1,16 +1,10 @@
 import earcut from 'earcut'
 import { boundsOf, centerOf, inRing, overlaps, ringArea, segmentDistance } from './data'
 import type { Bounds, Campus, Point, Position } from './data'
+import type { ImportedWorld } from './models'
 
 export type Material = readonly [number, number, number, number, number, number, number]
 export type Layer = 'site' | 'shell' | 'roof' | 'structure' | 'details' | 'fine' | 'glass'
-
-export interface ModelPart {
-  id: string
-  type: string
-  first: number
-  count: number
-}
 
 export function material(color: number, style = 0, roughness = .76, metallic = 0, emissive = 0): Material {
   return [(color >> 16) / 255, (color >> 8 & 255) / 255, (color & 255) / 255, style, roughness, metallic, emissive]
@@ -96,10 +90,7 @@ export interface World {
   detailPoints?: readonly Position[]
   layers: Partial<Record<Layer, () => Float32Array<ArrayBuffer>>>
   instances?: { build(): Float32Array<ArrayBuffer>; transforms: Float32Array<ArrayBuffer> }
-  import?: {
-    translation: Position
-    chunks: readonly { id: string; vertices: Float32Array<ArrayBuffer>; parts: readonly ModelPart[] }[]
-  }
+  import?: ImportedWorld
 }
 
 export function collides(world: World, [x, y, z]: Position, radius: number, bodyHeight = 0) {

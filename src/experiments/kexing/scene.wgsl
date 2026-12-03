@@ -26,16 +26,6 @@ struct VertexOut {
   return VertexOut(camera.vp * vec4f(world, 1), world, normal, color, surface);
 }
 
-@vertex fn vs_model(
-  @location(0) position: vec3f,
-  @location(1) normal: vec3f,
-  @location(2) color: vec3f,
-  @location(3) surface: vec4f,
-) -> VertexOut {
-  let world = position + camera.registration.xyz;
-  return VertexOut(camera.vp * vec4f(world, 1), world, normal, color, surface);
-}
-
 @vertex fn vs_instances(
   @location(0) position: vec3f,
   @location(1) normal: vec3f,
@@ -80,10 +70,14 @@ fn shade(input: VertexOut) -> vec4f {
   let interiorGrid = grid(world.xz * vec2f(.72, 2.8));
   let window = step(.64, fract(sin(dot(floor(facadeUV), vec2f(31.33, 81.71))) * 43758.54));
   if (abs(style - 1) < .1 || abs(style - 2) < .1) {
-    let skyReflection = .13 * (1 - nv) + .12 * clamp(world.y / 180, 0, 1);
-    base = mix(base + vec3f(.07, .13, .15) * skyReflection, vec3f(.70, .73, .60), mullions * .43);
-    if (style < 1.5) { emission += vec3f(.66, .44, .18) * window * (1 - mullions) * night * .69; }
-    base *= mix(.73, 1, smoothstep(0, 14, world.y));
+    if (camera.registration.w > .5) {
+      let skyReflection = .13 * (1 - nv) + .12 * clamp(world.y / 180, 0, 1);
+      base = mix(base + vec3f(.07, .13, .15) * skyReflection, vec3f(.70, .73, .60), mullions * .43);
+      if (style < 1.5) { emission += vec3f(.66, .44, .18) * window * (1 - mullions) * night * .69; }
+      base *= mix(.73, 1, smoothstep(0, 14, world.y));
+    } else {
+      base = vec3f(.49, .52, .49);
+    }
   }
   if (abs(style - 3) < .1) { base += vec3f(.09, .11, .08) * baseGrid * .71; }
   if (abs(style - 4) < .1) { base *= 1 - interiorGrid * .14; }
@@ -96,7 +90,7 @@ fn shade(input: VertexOut) -> vec4f {
   let diffuse = base * (1 - metallic) * (1 - fresnel);
   let specular = distribution * geometry * fresnel / max(.04, 4 * nv * nl);
   let lampDistance = length(world - vec3f(0, 2.5, 0));
-  let indoorLamp = vec3f(.87, .65, .39) * camera.options.w * (.18 + .4 * night) / (1 + lampDistance * .36);
+  let indoorLamp = vec3f(.87, .65, .39) * camera.options.w * camera.avatar.w * (.18 + .4 * night) / (1 + lampDistance * .36);
   let color = base * (ambient + indoorLamp) + (diffuse + specular * .2) * sun * nl + emission;
   let background = mix(vec3f(.093, .142, .121), vec3f(.021, .039, .064), night);
   let fog = mix(.0, smoothstep(200, 1600, length(camera.eye.xyz - world)) * .66, 1 - camera.options.w);

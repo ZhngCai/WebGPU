@@ -12,18 +12,24 @@ import { useGpuScene } from '../../composables/useGpuScene'
 import { copy } from '../../experiments/kexing/copy'
 import { boundsOf, CAMPUS_SOURCE, centerOf, GOVERNMENT_SOURCE, OSM_COPYRIGHT, ringArea } from '../../experiments/kexing/data'
 import type { Building, CameraMode, Campus } from '../../experiments/kexing/data'
+import { evidenceCopy } from '../../experiments/kexing/evidenceCopy'
+import type { PhotoOverlay } from '../../experiments/kexing/evidenceCopy'
 import { campusWorld } from '../../experiments/kexing/mesh'
+import type { TextureState } from '../../experiments/kexing/modelRenderer'
 import { loadManifest, loadModelIndex, MAX_FLOORS, modelCache, modelWorld } from '../../experiments/kexing/models'
 import type { ModelManifest, ModelReference } from '../../experiments/kexing/models'
 import type { FloorPlan, Space } from '../../experiments/kexing/plan'
 import { createKexingScene } from '../../experiments/kexing/scene'
 import type { ViewerApi, ViewerSettings, ViewStatus } from '../../experiments/kexing/scene'
+import KexingComparison from './KexingComparison.vue'
+import KexingEvidence from './KexingEvidence.vue'
 import KexingPlan from './KexingPlan.vue'
 
 const props = defineProps<{ campus: Campus }>()
 const { locale } = useI18n()
 const router = useRouter()
 const text = computed(() => locale.value === 'zh' ? copy.zh : copy.en)
+const evidenceText = computed(() => locale.value === 'zh' ? evidenceCopy.zh : evidenceCopy.en)
 const studio = useTemplateRef<HTMLElement>('studio')
 const surface = useTemplateRef<HTMLCanvasElement>('surface')
 const plan = useTemplateRef('plan')
@@ -41,6 +47,9 @@ const indexRequest = new AbortController()
 const cache = modelCache()
 const isolate = shallowRef(false)
 const status = shallowRef<ViewStatus>()
+const textures = shallowRef<TextureState>('none')
+const photo = shallowRef<PhotoOverlay>()
+const photoCompared = shallowRef(false)
 const pointerLocked = shallowRef(false)
 const visibility = useDocumentVisibility()
 const motion = usePreferredReducedMotion()
@@ -49,7 +58,8 @@ const { isFullscreen, isSupported, toggle, exit } = useFullscreen(studio, { auto
 const campusScene = campusWorld(props.campus)
 const settings = shallowReactive<ViewerSettings>({
   world: campusScene, selected: '', mode: 'orbit', keys, speed: 1, autoOrbit: false, reducedMotion: false,
-  night: false, axis: 'y', cut: .5, roof: false, shell: true, structure: true, furniture: true, hiddenParts: new Set<string>(),
+  night: false, axis: 'y', cut: .5, roof: false, shell: true, structure: true, furniture: true,
+  sourceMaterials: true, sourceFurniture: true, schematicFacade: true, demoLighting: true, hiddenParts: new Set<string>(),
 })
 const modeItems = [
   ['orbit', Orbit], ['walk', Footprints], ['follow', UserRound], ['fly', Plane], ['section', ScanLine],
@@ -70,6 +80,7 @@ const { state, detail, fps, start, invalidate, updatePointer, pick } = useGpuSce
   },
   select: id => select(id),
   status: next => { status.value = next },
+  textures: next => { textures.value = next },
 }), { paused: planar })
 
 const fallback = computed(() => state.value === 'failed' || state.value === 'unavailable')
@@ -84,8 +95,17 @@ const selected = computed(() => isCampus.value ? props.campus.buildings.find(bui
 const availableVersions = computed(() => modelIndex.value.filter(model => model.buildingId === selected.value?.id))
 const room = computed(() => floor.value?.spaces.find(space => space.id === settings.selected))
 const currentSpace = computed(() => floor.value?.spaces.find(space => space.id === status.value?.space))
+const parts = computed(() => Array.from(new Map(settings.world.import?.chunks.flatMap(chunk =>
+  chunk.parts.map(part => [part.id, part] as const))).values()))
+const part = computed(() => parts.value.find(part => part.id === settings.selected))
+const photoTarget = computed(() => {
+  const building = importedBuilding.value ?? selected.value
+  return building && { buildingId: building.id, buildingName: buildingName(building), version: manifest.value?.version,
+    floorId: floor.value?.id, floorName: floor.value?.name }
+})
 const selectedName = computed(() => {
   if (room.value) return roomName(room.value)
+  if (part.value) return part.value.type
   if (isDemo.value) return text.value.demoFloor
   if (isImported.value && importedBuilding.value) return floor.value?.name ?? buildingName(importedBuilding.value)
   return selected.value ? buildingName(selected.value) : text.value.overview
@@ -100,7 +120,6 @@ const hint = computed(() => showPlan.value ? text.value.planHint
   : text.value[settings.mode === 'walk' ? 'firstHint' : settings.mode === 'fly' ? 'flyHint' : settings.mode === 'follow' ? 'followHint' : 'orbitHint'])
 const metres = (number: number, unit = 'm') => `${number.toLocaleString(locale.value, { maximumFractionDigits: 1 })} ${unit}`
 const areaOf = (space: Space) => Math.abs(ringArea(space.boundary))
-const parts = computed(() => settings.world.import?.chunks.flatMap(chunk => chunk.parts) ?? [])
 const filteredParts = computed(() => {
   const term = componentQuery.value.toLocaleLowerCase()
   return parts.value.filter(part => `${part.id} ${part.type}`.toLocaleLowerCase().includes(term)).slice(0, 60)
@@ -145,6 +164,15 @@ const roomFields = computed(() => {
   const t = text.value
   const layout = floor.value
   const space = room.value
+  if (part.value) {
+    const id = part.value.id
+    const boxes = settings.world.import?.chunks.flatMap(chunk =>
+      chunk.parts.filter(item => item.id === id).map(item => item.bounds)) ?? []
+    const extents = ([0, 2, 1] as const).map(axis =>
+      Math.max(...boxes.map(bounds => bounds[1][axis])) - Math.min(...boxes.map(bounds => bounds[0][axis])))
+    return [[evidenceText.value.componentId, id], [t.type, part.value.type],
+      [evidenceText.value.modelBounds, `${extents.map(value => value.toFixed(2)).join(' × ')} m`]]
+  }
   if (!layout) return []
   if (!space) return [
     [t.elevation, metres(layout.elevation)],
@@ -213,7 +241,7 @@ function showRegistered(model: ModelManifest, ids: string[], signal: AbortSignal
 function openModel(reference: ModelReference) {
   void loadContent(async signal => {
     const model = await loadManifest(reference, props.campus, signal)
-    const ids = model.exterior ? [] : model.floors.slice(0, 1).map(floor => floor.id)
+    const ids = model.exterior.length ? [] : model.floors.slice(0, 1).map(floor => floor.id)
     return showRegistered(model, ids, signal)
   })
 }
@@ -310,6 +338,8 @@ function reset() {
   settings.shell = settings.structure = true
   settings.roof = false
   settings.hiddenParts = new Set<string>()
+  settings.sourceMaterials = settings.sourceFurniture = true
+  settings.schematicFacade = settings.demoLighting = true
   query.value = componentQuery.value = ''
   isolate.value = false
   api?.reset()
@@ -382,7 +412,9 @@ useEventListener('keydown', event => {
     setMode('orbit', false)
     surface.value?.focus({ preventScroll: true })
   } else if (isFullscreen.value) void exit()
-  else if (!(event.target instanceof HTMLInputElement)) void router.push({ name: 'experiments' })
+  else if (!(event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]'))) {
+    void router.push({ name: 'experiments' })
+  }
 })
 useEventListener('keyup', event => movementKey(event, false))
 useEventListener('blur', releaseControl)
@@ -469,7 +501,7 @@ onScopeDispose(() => {
               <Layers3 :size="16" /><span>{{ text.demoFloor }}</span>
             </button>
             <nav v-else-if="manifest" class="tree storeys" :aria-label="text.floors">
-              <button v-if="manifest.exterior" type="button" class="tree-row" :aria-pressed="!storeys.length"
+              <button v-if="manifest.exterior.length" type="button" class="tree-row" :aria-pressed="!storeys.length"
                 :disabled="modelLoading" @click="changeFloor()"><Box :size="15" />{{ text.exteriorModel }}</button>
               <div v-for="item in manifest.floors" :key="item.id" class="storey">
                 <button type="button" class="tree-row" :aria-pressed="floor?.id === item.id" :disabled="modelLoading"
@@ -520,6 +552,8 @@ onScopeDispose(() => {
             ></canvas>
             <KexingPlan v-if="showPlan" ref="plan" :campus="campus" :floor="floor" :selected="settings.selected" :night="settings.night"
               @select="pickFromPlan" />
+            <img v-if="photo && !showPlan" class="photo-overlay" data-testid="kexing-photo-overlay" :src="photo.url" alt="" aria-hidden="true"
+              :style="{ opacity: photo.opacity, transform: `translate(${photo.x}%, ${photo.y}%) scale(${photo.scale})` }" />
             <div v-if="isCampus && !showPlan && settings.mode === 'orbit' && !settings.autoOrbit" class="model-labels" aria-hidden="true">
               <span v-for="label in visibleLabels" :key="label.id" :style="{ left: `${label.x}%`, top: `${label.y}%` }"
                 :class="{ active: label.id === settings.selected }">{{ label.name }}</span>
@@ -561,7 +595,10 @@ onScopeDispose(() => {
             </div>
             <div class="stage-footer mono">
               <span><span class="live-dot" :class="{ idle: state !== 'ready' || showPlan }"></span> {{ showPlan ? 'SVG / 2D' : text.renderer }}</span>
-              <span v-if="state === 'ready' && !showPlan" data-testid="kexing-lod">LOD {{ status?.lod ?? 0 }} <span v-if="fps">/ {{ fps }} FPS</span></span>
+              <span v-if="state === 'ready' && !showPlan" data-testid="kexing-lod">
+                {{ isImported ? `${evidenceText.chunks} ${settings.world.import?.chunks.length}` : `LOD ${status?.lod ?? 0}` }}
+                <span v-if="fps">/ {{ fps }} FPS</span>
+              </span>
             </div>
           </div>
           <div class="controls">
@@ -595,6 +632,17 @@ onScopeDispose(() => {
           <div v-else-if="roaming && !showPlan" class="extra-controls">
             <label>{{ text.speed }} <input v-model.number="settings.speed" type="range" min=".5" max="2.5" step=".1" /> {{ settings.speed.toFixed(1) }}×</label>
             <output v-if="status" class="mono" data-testid="kexing-position">{{ status.position.map(value => value.toFixed(2)).join(' / ') }} m</output>
+          </div>
+          <div v-if="!showPlan" class="extra-controls" role="group" :aria-label="evidenceText.modelLayers">
+            <template v-if="isImported">
+              <label><input v-model="settings.sourceMaterials" type="checkbox" /> {{ evidenceText.sourceMaterials }}</label>
+              <label v-if="parts.some(item => item.type.startsWith('IfcFurniture'))">
+                <input v-model="settings.sourceFurniture" type="checkbox" /> {{ evidenceText.sourceFurniture }}
+              </label>
+              <span v-if="textures !== 'none'" role="status">{{ evidenceText.shades[textures] }}</span>
+            </template>
+            <label v-else-if="isDemo"><input v-model="settings.demoLighting" type="checkbox" /> {{ evidenceText.simulatedLighting }}</label>
+            <label v-else><input v-model="settings.schematicFacade" type="checkbox" /> {{ evidenceText.simulatedFacade }}</label>
           </div>
           <p id="kexing-hint" class="viewer-hint">{{ hint }}</p>
         </div>
@@ -636,10 +684,15 @@ onScopeDispose(() => {
             <summary>{{ text.parts }} · {{ parts.length }}</summary>
             <label class="room-search"><Search :size="14" /><input v-model.trim="componentQuery" type="search"
               :placeholder="text.componentFilter" :aria-label="text.componentFilter" /></label>
-            <label v-for="part in filteredParts" :key="part.id" class="part-row" :title="part.id">
-              <input type="checkbox" :checked="!settings.hiddenParts.has(part.id)" @change="togglePart(part.id)" />
-              <span>{{ part.type }}<small class="mono">{{ part.id }}</small></span>
-            </label>
+            <div v-for="item in filteredParts" :key="item.id" class="part-row">
+              <label :title="item.id">
+                <input type="checkbox" :checked="!settings.hiddenParts.has(item.id)" @change="togglePart(item.id)" />
+                <span>{{ item.type }}<small class="mono">{{ item.id }}</small></span>
+              </label>
+              <button type="button" :aria-pressed="settings.selected === item.id" :aria-label="`${evidenceText.inspect}: ${item.id}`"
+                @click="select(item.id)"><Crosshair :size="15" /></button>
+            </div>
+            <p class="materials-note">{{ evidenceText.materialsNote }}</p>
           </details>
           <details v-else-if="isCampus" class="sources">
             <summary>{{ text.source }}</summary>
@@ -667,6 +720,10 @@ onScopeDispose(() => {
         <span v-else>{{ text.demoSource }}</span>
       </footer>
     </div>
+    <KexingEvidence :model="manifest" :scope="room?.id ?? part?.id ?? floor?.id" :selection="selectedName"
+      :demo="isDemo" :snapshot="snapshot" :photo-compared="photoCompared" />
+    <KexingComparison :target="photoTarget" :viewer="status" :can-overlay="state === 'ready' && !showPlan && !roaming"
+      @overlay="photo = $event" @compared="photoCompared = $event" />
   </section>
 </template>
 
@@ -741,7 +798,8 @@ onScopeDispose(() => {
 .rail-note strong { font-size: .75rem; color: var(--kx-warn); }
 .rail-note p { margin-top: 4px; }
 .viewer { grid-area: viewer; min-width: 0; }
-.stage { position: relative; height: clamp(400px, 56svh, 730px); isolation: isolate; background: #1c2a23; }
+.stage { position: relative; height: clamp(400px, 56svh, 730px); overflow: hidden; isolation: isolate; background: #1c2a23; }
+.photo-overlay { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
 .surface { width: 100%; height: 100%; cursor: grab; touch-action: none; }
 .surface:active { cursor: grabbing; }
 .surface:focus-visible { outline-offset: -3px; }
@@ -798,8 +856,11 @@ onScopeDispose(() => {
 .demo-actions button:disabled { opacity: .55; }
 .versions strong { flex-basis: 100%; color: var(--kx-muted); font-size: .75rem; }
 .part-list { max-height: 280px; overflow-y: auto; }
-.part-row { display: flex; align-items: start; gap: 3px; padding-block: 3px; border-bottom: 1px solid var(--kx-line); }
+.part-row { display: flex; justify-content: space-between; align-items: start; gap: 3px; padding-block: 3px; border-bottom: 1px solid var(--kx-line); }
+.part-row label { display: flex; align-items: start; gap: 5px; }
+.part-row button { color: var(--kx-accent); padding: 4px; }
 .part-row small { display: block; color: var(--kx-muted); font-size: .62rem; overflow-wrap: anywhere; }
+.materials-note { margin-top: 7px; color: var(--kx-muted); }
 .sources { margin-top: 13px; font-size: .73rem; }
 .sources summary { color: var(--kx-text); cursor: pointer; }
 .sources-inner { display: grid; gap: 5px; margin-top: 7px; color: var(--kx-muted); }
